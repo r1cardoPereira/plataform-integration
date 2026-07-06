@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  # Nome do serviço do banco de dados
+  db:
+    image: postgres:15-alpine
+    container_name: event_platform_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password_secreta_mvp
+      POSTGRES_DB: event_integration_platform_development
+    ports:
+      - "5432:5432"
+    volumes:
+      # Garante que os dados do banco não sumam quando o container for desligado
+      - postgres_data:/var/lib/postgresql/data
+
+  # Visualizador do Banco de Dados (pgAdmin 4)
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: event_platform_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: password_secreta_mvp
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+
+volumes:
+  postgres_data:
