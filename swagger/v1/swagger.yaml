@@ -1,0 +1,117 @@
+---
+openapi: 3.0.1
+info:
+  title: Event Integration Platform API
+  version: v1
+  description: Documentação dos endpoints da plataforma de orquestração de eventos.
+paths:
+  "/api/v1/auth/login":
+    post:
+      summary: Efetua login do usuário e emite o Token JWT
+      tags:
+      - Autenticação do Portal
+      parameters: []
+      responses:
+        '200':
+          description: Login efetuado com sucesso (Token enviado no Header)
+          headers:
+            Authorization:
+              type: string
+              description: Bearer token enviado pelo Rails
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  user:
+                    type: object
+        '401':
+          description: Credenciais inválidas ou não autorizadas
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                      example: admin@empresa.com
+                    password:
+                      type: string
+                      example: password123
+                  required:
+                  - email
+                  - password
+              required:
+              - user
+  "/api/v1/auth/logout":
+    delete:
+      summary: Efetua logout e invalida o Token JWT no sistema
+      tags:
+      - Autenticação do Portal
+      parameters:
+      - name: Authorization
+        in: header
+        description: Bearer TOKEN_JWT
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Logout concluído com sucesso e token revogado
+  "/api/v1/events":
+    post:
+      summary: Recebe e enfileira um payload de evento de sistemas parceiros
+      tags:
+      - Pipeline de Entrada
+      security:
+      - ProjectApiKey: []
+      parameters: []
+      responses:
+        '200':
+          description: Evento validado e enfileirado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  message:
+                    type: string
+        '401':
+          description: Não autorizado - X-API-KEY inválida ou ausente
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                external_id:
+                  type: string
+                  example: evt_982341
+                event_type:
+                  type: string
+                  example: delivery_completed
+                payload:
+                  type: object
+              required:
+              - external_id
+              - event_type
+              - payload
+components:
+  securitySchemes:
+    UserJwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Insira o token JWT recebido no login do Portal Admin.
+    ProjectApiKey:
+      type: apiKey
+      in: header
+      name: X-API-KEY
+      description: Chave de API única gerada por projeto.
