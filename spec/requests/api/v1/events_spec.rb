@@ -8,40 +8,72 @@ RSpec.describe 'Pipeline de Ingestão de Eventos Externos', type: :request do
       consumes 'application/json'
       produces 'application/json'
 
-      # Indica ao Swagger que este endpoint requer o esquema ProjectApiKey (Header X-API-KEY)
+      # Exige o cabeçalho X-API-KEY configurado no swagger_helper
       security [ ProjectApiKey: [] ]
 
+      # Define o parâmetro esperado encapsulado em :event para bater com o strong params do Rails
       parameter name: :event_payload, in: :body, schema: {
         type: :object,
         properties: {
-          external_id: { type: :string, example: 'evt_982341' },
-          event_type: { type: :string, example: 'delivery_completed' },
-          payload: { type: :object }
+          event: {
+            type: :object,
+            properties: {
+              external_id: { type: :string, example: 'evt_982341' },
+              event_type: { type: :string, example: 'delivery_completed' },
+              payload: { type: :object }
+            },
+            required: %w[external_id event_type payload]
+          }
         },
-        required: %w[external_id event_type payload]
+        required: %w[event]
       }
 
-      # Cenário 1: Autenticação de Sucesso
-      response '200', 'Evento validado e enfileirado' do
+      # ========================================================================
+      # CENÁRIO 1: Sucesso com Enfileiramento Assíncrono (HTTP 202)
+      # ========================================================================
+      response '202', 'Evento validado e enfileirado com sucesso' do
         schema type: :object, properties: {
-          status: { type: :string },
+          status: { type: :string, example: 'PENDING' },
           message: { type: :string }
         }
 
         let(:customer) { Customer.create!(name: 'Cliente Logística', slug: 'log-cliente') }
         let(:project) { Project.create!(name: 'Produção ERP', customer: customer) }
 
-        # Injeta a API Key gerada automaticamente pelo has_secure_token no cabeçalho do teste
         let(:'X-API-KEY') { project.api_key }
-        let(:event_payload) { { external_id: 'evt_1', event_type: 'test', payload: { data: 'ok' } } }
+        let(:event_payload) { { event: { external_id: 'evt_uniq_123', event_type: 'delivery_completed', payload: { order_id: 1 } } } }
 
         run_test!
       end
 
-      # Cenário 2: Falha por Chave Inválida
+      # ========================================================================
+      # CENÁRIO 2: Idempotência Ativa - Bloqueio de Registro Duplicado (HTTP 409)
+      # ========================================================================
+      response '409', 'Conflito - Registro Duplicado (Idempotência)' do
+        schema type: :object, properties: {
+          status: { type: :string, example: 'DUPLICATE' },
+          message: { type: :string }
+        }
+
+        let(:customer) { Customer.create!(name: 'Cliente Logística', slug: 'log-cliente') }
+        let(:project) { Project.create!(name: 'Produção ERP', customer: customer) }
+        let(:'X-API-KEY') { project.api_key }
+        let(:event_payload) { { event: { external_id: 'evt_dup_999', event_type: 'delivery_completed', payload: { order_id: 1 } } } }
+
+        before do
+          # Força a criação de um registro idêntico antes do teste rodar para disparar o RecordNotUnique
+          Event.create!(project: project, external_id: 'evt_dup_999', event_type: 'delivery_completed', payload: { order_id: 1 })
+        end
+
+        run_test!
+      end
+
+      # ========================================================================
+      # CENÁRIO 3: Falha de Autenticação por Chave Inválida (HTTP 401)
+      # ========================================================================
       response '401', 'Não autorizado - X-API-KEY inválida ou ausente' do
         let(:'X-API-KEY') { 'CHAVE_FALSA_9999' }
-        let(:event_payload) { { external_id: 'evt_1', event_type: 'test', payload: { data: 'ok' } } }
+        let(:event_payload) { { event: { external_id: 'evt_uniq_456', event_type: 'delivery_completed', payload: { order_id: 1 } } } }
 
         run_test!
       end
