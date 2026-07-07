@@ -16,7 +16,7 @@ default: &default
   adapter: postgresql
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
-  host: 127.0.0.1             # 💡 Força o Rails a usar TCP em vez de Unix Socket
+  host: <%= ENV.fetch("DB_HOST", "127.0.0.1") %>             # 💡 Suporta docker-compose (DB_HOST=db) e desenvolvimento local (127.0.0.1)
   port: 5432                  # Porta exposta no seu docker-compose
   username: postgres          # POSTGRES_USER
   password: password_secreta_mvp # POSTGRES_PASSWORD

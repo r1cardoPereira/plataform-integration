@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # Nome do serviço do banco de dados
+  # 🐘 Banco de Dados PostgreSQL
   db:
     image: postgres:15-alpine
     container_name: event_platform_postgres
@@ -12,10 +12,61 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      # Garante que os dados do banco não sumam quando o container for desligado
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d event_integration_platform_development"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
-  # Visualizador do Banco de Dados (pgAdmin 4)
+  # 🚀 Servidor de Aplicação Web (Puma)
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: event_platform_web
+    command: bash -c "rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
+    volumes:
+      - .:/rails
+      - bundle_data:/usr/local/bundle
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: db
+      RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
+      # Chaves de criptografia dummy para desenvolvimento/testes locais (Issue #7)
+      AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
+      AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ⚙️ Worker de Background Jobs (Solid Queue)
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: event_platform_worker
+    command: bundle exec jobs work
+    volumes:
+      - .:/rails
+      - bundle_data:/usr/local/bundle
+    environment:
+      DB_HOST: db
+      RAILS_ENV: development
+      RAILS_LOG_TO_STDOUT: "true"
+      AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
+      AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  # 📊 Visualizador do Banco de Dados (pgAdmin 4)
   pgadmin:
     image: dpage/pgadmin4
     container_name: event_platform_pgadmin
@@ -29,3 +80,4 @@ services:
 
 volumes:
   postgres_data:
+  bundle_data:
