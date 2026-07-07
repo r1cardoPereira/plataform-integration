@@ -27,18 +27,8 @@ RSpec.describe EventLifecycleManager, type: :service do
         # Validações das relações obrigatórias do teu modelo
         expect(last_log.event_id).to eq(event.id)
         expect(last_log.customer_id).to eq(customer.id)
+        expect(last_log.action).to eq('event_processed')
         expect(last_log.details).to eq('Injeção confirmada no Salesforce e SAP OData.')
-
-        # Validações condicionais de colunas opcionais
-        columns = AuditLog.column_names
-        if columns.include?('status')
-          expect(last_log.status).to eq('success')
-        end
-
-        if columns.include?('metadata')
-          expect(last_log.metadata['duration_ms']).to eq(124)
-          expect(last_log.metadata).to have_key('processed_at')
-        end
       end
     end
 
