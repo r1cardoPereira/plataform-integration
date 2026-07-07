@@ -102,10 +102,11 @@ graph LR
         USR["User"]
         CUST["Customer"]
         PROJ["Project"]
-        INTG["Integration"]
+        INTG["Integration\n(credentials cifradas)"] 
         MAP["Mapping"]
         EVT["Event"]
         JOB["Job"]
+        EVTF["EventFile"]
         AL["AuditLog"]
     end
 
@@ -172,7 +173,7 @@ erDiagram
         uuid project_id FK
         string name
         string system_type
-        jsonb encrypted_credentials
+        text credentials_ciphertext
         boolean active
         datetime created_at
         datetime updated_at
@@ -208,7 +209,7 @@ erDiagram
         datetime updated_at
     }
 
-    FILE {
+    EVENT_FILE {
         uuid id PK
         uuid event_id FK
         string file_name
@@ -241,7 +242,7 @@ erDiagram
     PROJECT ||--o{ EVENT : "has many"
     INTEGRATION ||--o{ MAPPING : "has many"
     EVENT ||--o{ JOB : "has many"
-    EVENT ||--o{ FILE : "has many"
+    EVENT ||--o{ EVENT_FILE : "has many"
     EVENT ||--o{ AUDIT_LOG : "has many"
     USER ||--o{ AUDIT_LOG : "has many (optional)"
 ```
@@ -313,7 +314,7 @@ sequenceDiagram
         Engine->>DB: event.update!(status: SUCCESS)
 
         loop Para cada mapping_id + payload
-            Job->>Dispatcher: WebhookDispatcher.new(mapping_id, payload).dispatch!
+        Job->>Dispatcher: WebhookDispatcher.new(mapping_id, payload, event).dispatch!
             Dispatcher->>DB: Job.create!(status: running)
             Dispatcher->>Target: HTTP POST (payload JSON)
 
@@ -572,6 +573,7 @@ classDiagram
     class WebhookDispatcher {
         +mapping: Mapping
         +integration: Integration
+        +event: Event
         +payload: Hash
         +dispatch!()
     }
@@ -580,7 +582,7 @@ classDiagram
     BaseConnector <|-- SapConnector : herda
 
     note for BaseConnector "Template Method:\ndeliver! chama execute_delivery\nque é implementado\npelas subclasses"
-    note for WebhookDispatcher "Independente do BaseConnector\n(refatoração pendente — Issue #5)"
+    note for WebhookDispatcher "Independente do BaseConnector.\nRecebe 'event' explicitamente\nno construtor (Issue #5 fix)"
 ```
 
 ---
@@ -687,3 +689,25 @@ graph TD
 | **Contexto** | Clientes precisam mapear campos sem escrever código Ruby |
 | **Decisão** | JSONB `rules` em `Mapping` + `MappingEngine` + `DataTransformer` |
 | **Consequências** | ✅ Novos mapeamentos sem deploy · ✅ Transformações extensíveis · ⚠️ Erros nas rules são detectados apenas em runtime |
+
+---
+
+### ADR-007: ActiveRecord::Encryption para Credenciais de Integração
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | `integrations.encrypted_credentials` armazenava dados sensíveis (tokens, senhas, client_secrets) como JSONB texto puro, legível por qualquer DBA |
+| **Decisão** | Usar `ActiveRecord::Encryption` nativo do Rails 8 com `encrypts :credentials_ciphertext` (AES-256-GCM). Coluna renomeada para `credentials_ciphertext` (tipo `text`). Accessor `credentials` transparente com alias `encrypted_credentials` para retrocompatibilidade. Chaves via `ENV` com fallback para `credentials.yml.enc`. |
+| **Consequências** | ✅ Criptografia em repouso sem dependência externa · ✅ Zero mudanças na API do modelo (alias garante retrocompat) · ✅ Suporte nativo a CI via variáveis de ambiente · ⚠️ Índice GIN removido (coluna criptografada não é indexada no banco) · ⚠️ Requer gestão segura de 3 chaves em produção |
+
+---
+
+### ADR-008: Renomeio File → EventFile
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | A classe `File < ApplicationRecord` sobrescrevia silenciosamente `::File` nativo do Ruby, causando potenciais falhas em `File.read`, `File.open` e bibliotecas internas |
+| **Decisão** | Renomear modelo para `EventFile`, tabela para `event_files`. Alias `event_files` no `Event`. Migration `rename_table` para zero downtime em ambiente de produção. |
+| **Consequências** | ✅ Elimina colisão com Ruby core · ✅ Nome mais semântico · ⚠️ Breaking change em qualquer código que referenciava `File.find` ou `has_many :files` diretamente |
