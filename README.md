@@ -51,6 +51,7 @@ graph LR
 | **Fila de Jobs** | Solid Queue (DB-backed, sem Redis para filas) | Bundled |
 | **Cache** | Solid Cache | Bundled |
 | **Autenticação** | Devise + devise-jwt (stateless JWT) | Latest |
+| **Criptografia** | ActiveRecord::Encryption nativo (AES-256-GCM) | Rails 8 |
 | **Documentação API** | Rswag (OpenAPI/Swagger) | Latest |
 | **Testes** | RSpec Rails 7 | `~> 7.0` |
 | **Segurança** | Brakeman + Bundler Audit | dev/test |
@@ -91,7 +92,7 @@ graph TB
         CUST["customers"] --> PROJ["projects"]
         PROJ --> INTG["integrations"] --> MAP["mappings"]
         PROJ --> EVT["events"] --> JOB["jobs"]
-        EVT --> FILE["files"]
+        EVT --> EVTF["event_files"]
         AL["audit_logs"]
     end
 
@@ -138,7 +139,7 @@ plataform-integration/
 │   │   ├── event.rb            # Evento recebido (PENDING/SUCCESS/FAILED)
 │   │   ├── job.rb              # Tentativa de execução do pipeline
 │   │   ├── audit_log.rb        # Registro de auditoria
-│   │   ├── file.rb             # Arquivos anexos ao evento
+│   │   ├── event_file.rb       # Arquivos anexos ao evento (EventFile — Issue #6)
 │   │   └── jwt_denylist.rb     # Denylist de tokens revogados
 │   ├── services/
 │   │   ├── base_connector.rb           # Contrato base (Template Method)
@@ -156,8 +157,9 @@ plataform-integration/
 ├── config/
 │   ├── routes.rb
 │   ├── initializers/
-│   │   ├── devise.rb       # JWT + CustomFailureApp
-│   │   └── cors.rb         # CORS (desativado por padrão)
+│   │   ├── devise.rb                       # JWT + CustomFailureApp
+│   │   ├── active_record_encryption.rb     # AES-256-GCM (Issue #7)
+│   │   └── cors.rb                         # CORS (desativado por padrão)
 │   ├── solid_queue.yml     # Workers e dispatchers
 │   └── recurring.yml       # Jobs recorrentes (cron)
 ├── db/
@@ -184,7 +186,7 @@ erDiagram
     PROJECT ||--o{ EVENT : "has many"
     INTEGRATION ||--o{ MAPPING : "has many"
     EVENT ||--o{ JOB : "has many"
-    EVENT ||--o{ FILE : "has many"
+    EVENT ||--o{ EVENT_FILE : "has many"
     EVENT ||--o{ AUDIT_LOG : "has many"
     USER ||--o{ AUDIT_LOG : "optional"
 
@@ -207,7 +209,7 @@ erDiagram
         uuid id
         uuid project_id
         string system_type
-        jsonb credentials
+        text credentials_ciphertext
         boolean active
     }
     MAPPING {
@@ -230,7 +232,7 @@ erDiagram
         string status
         text error_message
     }
-    FILE {
+    EVENT_FILE {
         uuid id
         uuid event_id
         string file_name
@@ -271,8 +273,10 @@ erDiagram
 | `project_id` | UUID FK | Projeto pai |
 | `name` | string | Nome da integração |
 | `system_type` | string | `salesforce` / `sap` / `webhook` |
-| `encrypted_credentials` | jsonb | Credenciais do sistema externo |
+| `credentials_ciphertext` | text | Credenciais criptografadas **AES-256-GCM** via `ActiveRecord::Encryption` |
 | `active` | boolean | Liga/desliga a integração |
+
+> **Segurança (Issue #7):** As credenciais são criptografadas em repouso com AES-256-GCM nativo do Rails 8. O acesso via modelo usa o accessor `credentials` que encripta/decripta transparentemente. A coluna não é legível diretamente no banco sem as chaves `AR_ENCRYPTION_*`.
 
 #### `events`
 | Coluna | Tipo | Descrição |
@@ -338,7 +342,7 @@ sequenceDiagram
     ME->>ME: Busca Mappings por project+event_type
     ME->>ME: PayloadExtractor + DataTransformer
     ME-->>J: [{mapping_id, payload}]
-    J->>D: dispatch!(mapping_id, payload)
+            J->>D: WebhookDispatcher.new(mapping_id, payload, event).dispatch!
     D->>T: HTTP POST (payload JSON)
     T-->>D: 200 OK
     D-->>J: true
@@ -434,7 +438,8 @@ end
 ### `WebhookDispatcher`
 - HTTP POST genérico com timeout configurado (5s)
 - Suporte a Bearer token nas credentials
-- Criação de Job record para rastreamento
+- Recebe o objeto `event` explicitamente no construtor — elimina a race condition da Issue #5
+- Cria `Job` record diretamente via `event.jobs.create!` (associação correta garantida)
 
 ---
 
@@ -600,11 +605,15 @@ bundle exec bundler-audit check --update
 |----------|-----------|-------------|
 | `DATABASE_URL` | URL de conexão PostgreSQL | ✅ Produção |
 | `RAILS_MASTER_KEY` | Chave para decriptar `credentials.yml.enc` | ✅ |
+| `SECRET_KEY_BASE` | Chave base do Rails (JWT + cookies) | ✅ CI/CD |
+| `AR_ENCRYPTION_PRIMARY_KEY` | Chave primária AES-256-GCM (credentials) | ✅ Produção |
+| `AR_ENCRYPTION_DETERMINISTIC_KEY` | Chave determinística para buscas encriptadas | ✅ Produção |
+| `AR_ENCRYPTION_KEY_DERIVATION_SALT` | Salt de derivação de chave | ✅ Produção |
 | `JOB_CONCURRENCY` | Número de processos do Solid Queue (default: 1) | ❌ |
 | `RAILS_MAX_THREADS` | Threads do Puma (default: 3) | ❌ |
 | `RAILS_ENV` | Ambiente (`development`/`test`/`production`) | ✅ |
 
-> 💡 **Segurança:** Credenciais das integrações (Salesforce, SAP) são armazenadas no campo `encrypted_credentials` (JSONB). Em produção, considere usar criptografia em nível de aplicação via `attr_encrypted` ou AWS KMS.
+> 🔐 **Segurança (Issue #7):** Credenciais de integrações (Salesforce, SAP, Webhook) são armazenadas com **criptografia real AES-256-GCM** via `ActiveRecord::Encryption` nativo do Rails 8. Gere as chaves com `bundle exec rails db:encryption:init` e adicione-as como Secrets no GitHub Actions.
 
 ---
 
@@ -615,9 +624,10 @@ bundle exec bundler-audit check --update
 | Solid Queue | Sidekiq + Redis | Menor complexidade operacional; sem Redis adicional |
 | JWT Denylist no DB | Redis Blacklist | Consistência com o banco existente; sem infra extra |
 | UUIDs como PK | Auto-increment Integer | Segurança (não sequenciais), multi-tenant safety |
-| JSONB para credentials | Colunas separadas | Flexibilidade de schema por tipo de integração |
+| **AR::Encryption p/ credentials** | attr_encrypted / AWS KMS | Nativo no Rails 8, zero dependências externas, AES-256-GCM |
 | JSONB para payload | BLOB / texto | Consultas, indexação GIN, e transformações diretas no DB |
 | Template Method (BaseConnector) | Strategy Pattern | Hierarquia clara; connectors são variações do mesmo protocolo |
+| EventFile (antes File) | Manter nome original | Evita colisão com classe nativa `::File` do Ruby (Issue #6) |
 
 ---
 
