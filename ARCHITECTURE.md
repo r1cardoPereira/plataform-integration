@@ -711,3 +711,15 @@ graph TD
 | **Contexto** | A classe `File < ApplicationRecord` sobrescrevia silenciosamente `::File` nativo do Ruby, causando potenciais falhas em `File.read`, `File.open` e bibliotecas internas |
 | **Decisão** | Renomear modelo para `EventFile`, tabela para `event_files`. Alias `event_files` no `Event`. Migration `rename_table` para zero downtime em ambiente de produção. |
 | **Consequências** | ✅ Elimina colisão com Ruby core · ✅ Nome mais semântico · ⚠️ Breaking change em qualquer código que referenciava `File.find` ou `has_many :files` diretamente |
+
+---
+
+### ADR-009: Remoção de Verificações Dinâmicas de Schema (column_names)
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | `EventLifecycleManager` realizava consultas dinâmicas de metadados (`AuditLog.column_names`) em tempo de execução dentro de blocos transacionais críticos, causando gargalos de performance e riscos de comportamento não determinístico. |
+| **Decisão** | Adotar atribuições de atributos estáticos e alinhados diretamente ao schema real e fixo da tabela `audit_logs` (como `action` e `details`), removendo qualquer dependência de introspecção do ActiveRecord. |
+| **Consequências** | ✅ Ganho significativo de performance ao evitar consultas repetitivas de metadados de banco de dados · ✅ Comportamento determinístico e contratos de dados explícitos · ⚠️ Requer refatoração explícita do código de auditoria caso o schema venha a mudar no futuro |
+

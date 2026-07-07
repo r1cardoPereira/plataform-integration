@@ -17,27 +17,15 @@ class EventLifecycleManager
       # 2. Resgata a mensagem destinada ao campo obrigatório 'details'
       log_message = message || "Evento processado com o estado final: #{clean_status}."
 
-      # 3. Monta os atributos em conformidade estrita com as validações do teu modelo
+      # 3. Monta os atributos em conformidade estrita com as validações do modelo
       attributes = {
         event_id: event.id,
         customer_id: event.project&.customer_id,
+        action: "event_processed",
         details: log_message
       }
 
-      # 4. Adiciona campos opcionais apenas se existirem fisicamente na tabela
-      columns = AuditLog.column_names
-      attributes[:status] = clean_status.downcase if columns.include?("status")
-      attributes[:action] = "event_processed" if columns.include?("action")
-
-      if columns.include?("metadata")
-        attributes[:metadata] = metadata.merge(
-          processed_at: Time.current,
-          environment: Rails.env,
-          engine_version: "v2.0"
-        )
-      end
-
-      # 5. Salva o Log de Auditoria blindado
+      # 4. Salva o Log de Auditoria blindado
       AuditLog.create!(attributes)
     end
 
