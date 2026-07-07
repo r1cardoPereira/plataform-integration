@@ -45,7 +45,7 @@ Devise.setup do |config|
   # --- CONFIGURAÇÃO DO MOTOR DE JWT (TAREFA AUTH-002) ---
   config.jwt do |jwt|
     # Utiliza a chave secreta nativa do Rails para assinar os tokens
-    jwt.secret = Rails.application.credentials.secret_key_base
+    jwt.secret = Rails.application.secret_key_base
 
     # Rota que vai disparar e injetar o token JWT no cabeçalho HTTP
     jwt.dispatch_requests = [
