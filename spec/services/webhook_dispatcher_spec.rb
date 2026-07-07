@@ -41,7 +41,7 @@ RSpec.describe WebhookDispatcher, type: :service do
       mock_response = Net::HTTPCreated.new('1.1', '201', 'Created')
       allow_any_instance_of(Net::HTTP).to receive(:request).and_return(mock_response)
 
-      dispatcher = WebhookDispatcher.new(mapping.id, transformed_payload)
+      dispatcher = WebhookDispatcher.new(mapping.id, transformed_payload, event)
       success = dispatcher.dispatch!
 
       expect(success).to be true
@@ -58,7 +58,7 @@ RSpec.describe WebhookDispatcher, type: :service do
       allow(mock_bad_response).to receive(:body).and_return('Crash no servidor interno')
       allow_any_instance_of(Net::HTTP).to receive(:request).and_return(mock_bad_response)
 
-      dispatcher = WebhookDispatcher.new(mapping.id, transformed_payload)
+      dispatcher = WebhookDispatcher.new(mapping.id, transformed_payload, event)
       success = dispatcher.dispatch!
 
       expect(success).to be false
