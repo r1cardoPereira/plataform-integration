@@ -3,10 +3,11 @@ require "net/http"
 require "uri"
 
 class WebhookDispatcher
-  def initialize(mapping_id, transformed_payload)
+  def initialize(mapping_id, transformed_payload, event)
     @mapping = Mapping.find(mapping_id)
     @integration = @mapping.integration
     @payload = transformed_payload
+    @event = event
   end
 
   def dispatch!
@@ -14,10 +15,8 @@ class WebhookDispatcher
     # Se o cliente não configurou uma URL, assumimos uma URL mock para evitar crash
     target_url = @integration.encrypted_credentials["url"] || "https://api.mock-endpoint.com/webhook"
 
-    # 2. Cria uma nova tentativa de Job associada a este processamento
-    job_log = @mapping.integration.project.events
-                      .find_by(event_type: @mapping.event_type) # Encontra o evento pai
-                      .jobs.create!(status: "running")
+    # 2. Cria uma nova tentativa de Job associada a este processamento diretamente no evento correto
+    job_log = @event.jobs.create!(status: "running")
 
     uri = URI.parse(target_url)
     http = Net::HTTP.new(uri.host, uri.port)

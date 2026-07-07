@@ -12,7 +12,7 @@ class ProcessEventJob < ApplicationJob
 
     # 2. Despacha cada payload transformado para o seu respectivo conector HTTP (Fase PIPE-003)
     mappings_processed.each do |item|
-      WebhookDispatcher.new(item[:mapping_id], item[:payload]).dispatch!
+      WebhookDispatcher.new(item[:mapping_id], item[:payload], event).dispatch!
     end
   end
 end
