@@ -606,7 +606,7 @@ Para rodar todo o ecossistema de desenvolvimento (Rails API, Worker Solid Queue,
 ### 1. Inicializar o Ambiente
 Certifique-se de que o Docker esteja rodando e execute:
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 > 💡 **Nota:** O container do servidor Rails executa automaticamente as migrações e preparação do banco (`bin/rails db:prepare`) ao inicializar.
 
@@ -615,7 +615,7 @@ Criamos um script interativo de teste E2E que insere massa de teste no banco de 
 
 Com o ambiente rodando, execute o script em outro terminal:
 ```bash
-docker compose exec web bin/test_e2e_pipeline.rb
+docker-compose exec web bin/rails runner bin/test_e2e_pipeline.rb
 ```
 
 ---
