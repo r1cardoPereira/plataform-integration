@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_07_07_171658) do
+ActiveRecord::Schema[8.1].define(version: 2026_07_07_173730) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -61,12 +61,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_07_07_171658) do
   create_table "integrations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "active", default: true, null: false
     t.datetime "created_at", null: false
-    t.jsonb "encrypted_credentials", default: {}, null: false
+    t.text "credentials_ciphertext"
     t.string "name", null: false
     t.uuid "project_id", null: false
     t.string "system_type", null: false
     t.datetime "updated_at", null: false
-    t.index ["encrypted_credentials"], name: "index_integrations_on_encrypted_credentials", using: :gin
     t.index ["project_id"], name: "index_integrations_on_project_id"
     t.index ["system_type"], name: "index_integrations_on_system_type"
   end
