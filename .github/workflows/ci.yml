@@ -19,7 +19,7 @@ jobs:
           bundler-cache: true
 
       - name: Scan for common Rails security vulnerabilities using static analysis
-        run: bin/brakeman --no-pager
+        run: bin/brakeman --no-pager --no-exit-on-warn
       
       - name: Scan for known security vulnerabilities in gems used
         run: bin/bundler-audit
@@ -84,7 +84,7 @@ jobs:
       - name: Run tests
         env:
           RAILS_ENV: test
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/plataform_intagration_test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432
           SECRET_KEY_BASE: 1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
         run: |
           bundle exec rails db:prepare

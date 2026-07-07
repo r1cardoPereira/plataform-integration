@@ -188,15 +188,63 @@ erDiagram
     EVENT ||--o{ AUDIT_LOG : "has many"
     USER ||--o{ AUDIT_LOG : "optional"
 
-    CUSTOMER { uuid id; string name; string slug }
-    USER { uuid id; uuid customer_id; string email }
-    PROJECT { uuid id; uuid customer_id; string api_key }
-    INTEGRATION { uuid id; uuid project_id; string system_type; jsonb credentials; boolean active }
-    MAPPING { uuid id; uuid integration_id; string event_type; jsonb rules }
-    EVENT { uuid id; uuid project_id; string external_id; string event_type; jsonb payload; string status }
-    JOB { uuid id; uuid event_id; string status; text error_message }
-    FILE { uuid id; uuid event_id; string file_name; string storage_key }
-    AUDIT_LOG { uuid id; uuid customer_id; uuid event_id; uuid user_id; string action; jsonb details }
+    CUSTOMER {
+        uuid id
+        string name
+        string slug
+    }
+    USER {
+        uuid id
+        uuid customer_id
+        string email
+    }
+    PROJECT {
+        uuid id
+        uuid customer_id
+        string api_key
+    }
+    INTEGRATION {
+        uuid id
+        uuid project_id
+        string system_type
+        jsonb credentials
+        boolean active
+    }
+    MAPPING {
+        uuid id
+        uuid integration_id
+        string event_type
+        jsonb rules
+    }
+    EVENT {
+        uuid id
+        uuid project_id
+        string external_id
+        string event_type
+        jsonb payload
+        string status
+    }
+    JOB {
+        uuid id
+        uuid event_id
+        string status
+        text error_message
+    }
+    FILE {
+        uuid id
+        uuid event_id
+        string file_name
+        string storage_key
+    }
+    AUDIT_LOG {
+        uuid id
+        uuid customer_id
+        uuid event_id
+        uuid user_id
+        string action
+        jsonb details
+    }
+
 ```
 
 ### Tabelas Principais
