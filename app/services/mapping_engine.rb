@@ -13,7 +13,8 @@ class MappingEngine
                       .where(event_type: @event.event_type)
 
     if mappings.empty?
-      @event.update!(status: "SUCCESS") # Sem mapeamentos? Concluído por W.O.
+      # Sem mapeamentos, nada a processar — o ProcessEventJob via EventLifecycleManager
+      # irá registrar o estado final com auditoria
       return []
     end
 
@@ -23,22 +24,13 @@ class MappingEngine
       # 2. Executa a transformação baseada nas regras do JSONB
       target_payload = transform_payload(mapping.rules)
 
-      # 3. Registra a tentativa de execução na tabela de Jobs (criada na DB-004)
-      @event.jobs.create!(
-        status: "success",
-        error_message: nil
-      )
-
       processed_outputs << { mapping_id: mapping.id, payload: target_payload }
     end
 
-    # Se todos os mapeamentos rodaram com sucesso, atualiza o status do evento pai
-    @event.update!(status: "SUCCESS")
+    # Retorna os payloads processados para o ProcessEventJob orquestrar a entrega
     processed_outputs
   rescue StandardError => e
-    # Em caso de falha catastrófica, marca o evento e o Job como falhados
-    @event.update!(status: "FAILED")
-    @event.jobs.create!(status: "failed", error_message: e.message)
+    # Propaga o erro para o ProcessEventJob, que chamará EventLifecycleManager.finalize! com FAILED
     raise e
   end
 

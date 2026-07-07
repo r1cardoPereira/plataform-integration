@@ -5,7 +5,6 @@ RSpec.describe ProcessEventJob, type: :job do
   let(:customer) { Customer.create!(name: 'Empresa Teste', slug: 'empresa-teste') }
   let(:project) { Project.create!(name: 'Projeto Ingestão', customer: customer) }
 
-  # Cria um evento que nasce nativamente com o status padrão 'PENDING'
   let(:event) do
     Event.create!(
       project: project,
@@ -16,15 +15,39 @@ RSpec.describe ProcessEventJob, type: :job do
   end
 
   describe '#perform' do
-    it 'garante que o evento inicia como PENDING e muda para SUCCESS após a execução' do
-      # Validação do estado inicial exigido na PIPE-004
-      expect(event.status).to eq('PENDING')
+    context 'quando não há mapeamentos configurados' do
+      it 'finaliza o evento com SUCCESS e cria AuditLog' do
+        expect(event.status).to eq('PENDING')
 
-      # Executa o job de forma síncrona apenas para avaliar o processamento interno
-      ProcessEventJob.perform_now(event.id)
+        expect {
+          ProcessEventJob.perform_now(event.id)
+        }.to change(AuditLog, :count).by(1)
 
-      # Valida se o motor alterou o estado final com sucesso
-      expect(event.reload.status).to eq('SUCCESS')
+        expect(event.reload.status).to eq('SUCCESS')
+
+        audit = AuditLog.last
+        expect(audit.event_id).to eq(event.id)
+        expect(audit.customer_id).to eq(customer.id)
+        expect(audit.action).to eq('event_processed')
+      end
+    end
+
+    context 'quando o event_id não existe' do
+      it 'retorna sem erro e sem criar AuditLog' do
+        expect {
+          ProcessEventJob.perform_now('id-inexistente-9999')
+        }.not_to change(AuditLog, :count)
+      end
+    end
+
+    context 'quando o EventLifecycleManager falha catastroficamente' do
+      it 'propaga o erro após tentar registrar auditoria' do
+        allow(EventLifecycleManager).to receive(:finalize!).and_raise(StandardError, "DB down")
+
+        expect {
+          ProcessEventJob.perform_now(event.id)
+        }.to raise_error(StandardError, "DB down")
+      end
     end
   end
 end

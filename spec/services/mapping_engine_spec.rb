@@ -64,10 +64,27 @@ RSpec.describe MappingEngine, type: :service do
       # Valida extração de nó raiz sem transformação
       expect(output_data['ExternalID__c']).to eq('ORD-999')
 
-      # Valida se os status do evento e do job histórico foram salvos com sucesso
-      expect(event.reload.status).to eq('SUCCESS')
-      expect(event.jobs.count).to eq(1)
-      expect(event.jobs.first.status).to eq('success')
+      # MappingEngine NÃO mais atualiza status do evento nem cria Jobs diretamente.
+      # Isso é responsabilidade do ProcessEventJob via EventLifecycleManager (Issue #8).
+      # O evento deve permanecer em PENDING até o ProcessEventJob chamar finalize!
+      expect(event.reload.status).to eq('PENDING')
+      expect(event.jobs.count).to eq(0)
+    end
+
+    it 'retorna array vazio quando não há mapeamentos para o event_type' do
+      event_sem_mapping = Event.create!(
+        project: project,
+        external_id: 'evt_sem_mapping',
+        event_type: 'tipo_sem_mapeamento',
+        payload: { data: 'qualquer' }
+      )
+
+      result = MappingEngine.new(event_sem_mapping).execute!
+
+      expect(result).to eq([])
+      # Status permanece PENDING — ProcessEventJob finaliza via EventLifecycleManager
+      expect(event_sem_mapping.reload.status).to eq('PENDING')
     end
   end
 end
+
