@@ -1,5 +1,6 @@
 class AuditLog < ApplicationRecord
   belongs_to :customer
+  belongs_to :event
   # user é opcional porque ações automatizadas da própria plataforma não têm um usuário humano associado
   belongs_to :user, optional: true
 

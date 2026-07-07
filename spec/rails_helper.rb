@@ -43,28 +43,25 @@ RSpec.configure do |config|
   # instead of true.
   config.use_transactional_fixtures = true
 
-  # You can uncomment this line to turn off ActiveRecord support entirely.
-  # config.use_active_record = false
+  # ==============================================================================
+  # ⚙️ AJUSTE GLOBAL DE AMBIENTE DE FILAS (TAREFA ENG-001 / PIPE-004)
+  # ==============================================================================
+  # 1. Inclui o Helper globalmente para estar disponível em :request, :job e :service
+  config.include ActiveJob::TestHelper
 
-  # RSpec Rails uses metadata to mix in different behaviours to your tests,
-  # for example enabling you to call `get` and `post` in request specs. e.g.:
-  #
-  #     RSpec.describe UsersController, type: :request do
-  #       # ...
-  #     end
-  #
-  # The different available types are documented in the features, such as in
-  # https://rspec.info/features/7-1/rspec-rails
-  #
-  # You can also this infer these behaviours automatically by location, e.g.
-  # /spec/models would pull in the same behaviour as `type: :model` but this
-  # behaviour is considered legacy and will be removed in a future version.
-  #
-  # To enable this behaviour uncomment the line below.
-  # config.infer_spec_type_from_file_location!
+  config.before(:each) do
+    # 2. Força o ActiveJob a usar o adaptador de testes na suíte do RSpec,
+    # permitindo que o matcher 'have_enqueued_job' inspecione a fila sem falhar.
+    ActiveJob::Base.queue_adapter = :test
+  end
+
+  config.after(:each) do
+    # 3. Agora o método existe em qualquer escopo de teste e limpa a fila perfeitamente
+    clear_enqueued_jobs
+    clear_performed_jobs
+  end
+  # ==============================================================================
 
   # Filter lines from Rails gems in backtraces.
   config.filter_rails_from_backtrace!
-  # arbitrary gems may also be filtered via:
-  # config.filter_gems_from_backtrace("gem name")
 end

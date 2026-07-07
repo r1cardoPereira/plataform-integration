@@ -3,7 +3,7 @@ class Integration < ApplicationRecord
   has_many :mappings, dependent: :destroy
 
   # Lista de sistemas suportados no MVP da plataforma
-  SYSTEM_TYPES = %w[salesforce sap].freeze
+  SYSTEM_TYPES = %w[salesforce sap webhook].freeze
 
   validates :name, presence: true
   validates :system_type, presence: true, inclusion: { in: SYSTEM_TYPES }

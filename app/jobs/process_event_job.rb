@@ -6,7 +6,13 @@ class ProcessEventJob < ApplicationJob
     event = Event.find_by(id: event_id)
     return unless event
 
-    # Executa o motor de transformação lendo as regras dinâmicas
-    MappingEngine.new(event).execute!
+    # 1. Executa as transformações de regras sem código (Fase PIPE-002)
+    # mappings_processed trará um array com [{ mapping_id: X, payload: { ... } }]
+    mappings_processed = MappingEngine.new(event).execute!
+
+    # 2. Despacha cada payload transformado para o seu respectivo conector HTTP (Fase PIPE-003)
+    mappings_processed.each do |item|
+      WebhookDispatcher.new(item[:mapping_id], item[:payload]).dispatch!
+    end
   end
 end

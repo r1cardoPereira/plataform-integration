@@ -31,6 +31,8 @@ RSpec.describe 'Pipeline de Ingestão de Eventos Externos', type: :request do
       # ========================================================================
       # CENÁRIO 1: Sucesso com Enfileiramento Assíncrono (HTTP 202)
       # ========================================================================
+      # spec/requests/api/v1/events_spec.rb
+
       response '202', 'Evento validado e enfileirado com sucesso' do
         schema type: :object, properties: {
           status: { type: :string, example: 'PENDING' },
@@ -39,11 +41,20 @@ RSpec.describe 'Pipeline de Ingestão de Eventos Externos', type: :request do
 
         let(:customer) { Customer.create!(name: 'Cliente Logística', slug: 'log-cliente') }
         let(:project) { Project.create!(name: 'Produção ERP', customer: customer) }
-
         let(:'X-API-KEY') { project.api_key }
         let(:event_payload) { { event: { external_id: 'evt_uniq_123', event_type: 'delivery_completed', payload: { order_id: 1 } } } }
 
-        run_test!
+        # --- CORREÇÃO CIRÚRGICA DA TAREFA PIPE-004 ---
+        # Passamos |example| para dar ao Rswag o escopo correto de metadados
+        it 'salva no banco como PENDING e joga o ProcessEventJob para segundo plano' do |example|
+          expect {
+            submit_request(example.metadata)
+          }.to have_enqueued_job(ProcessEventJob)
+
+          expect(response.status).to eq(202)
+          expect(JSON.parse(response.body)['status']).to eq('PENDING')
+        end
+        # ------------------------------------
       end
 
       # ========================================================================

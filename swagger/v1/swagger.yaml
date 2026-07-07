@@ -72,8 +72,8 @@ paths:
       - ProjectApiKey: []
       parameters: []
       responses:
-        '200':
-          description: Evento validado e enfileirado
+        '202':
+          description: Evento validado e enfileirado com sucesso
           content:
             application/json:
               schema:
@@ -81,6 +81,19 @@ paths:
                 properties:
                   status:
                     type: string
+                    example: PENDING
+                  message:
+                    type: string
+        '409':
+          description: Conflito - Registro Duplicado (Idempotência)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: DUPLICATE
                   message:
                     type: string
         '401':
@@ -91,18 +104,23 @@ paths:
             schema:
               type: object
               properties:
-                external_id:
-                  type: string
-                  example: evt_982341
-                event_type:
-                  type: string
-                  example: delivery_completed
-                payload:
+                event:
                   type: object
+                  properties:
+                    external_id:
+                      type: string
+                      example: evt_982341
+                    event_type:
+                      type: string
+                      example: delivery_completed
+                    payload:
+                      type: object
+                  required:
+                  - external_id
+                  - event_type
+                  - payload
               required:
-              - external_id
-              - event_type
-              - payload
+              - event
 components:
   securitySchemes:
     UserJwtAuth:

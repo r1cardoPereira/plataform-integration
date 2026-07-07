@@ -1,0 +1,20 @@
+# config/solid_queue.yml
+
+# Configuração para o ambiente de Desenvolvimento
+development:
+  dispatchers:
+    - poll_interval: 1.second # Intervalo para processar agendamentos futuros
+  workers:
+    - queues: "*"           # Escuta absolutamente todas as filas (incluindo a :default)
+      threads: 3            # Processa até 3 jobs em paralelo por processo
+      polling_interval: 0.1.seconds # Varredura ultra-rápida para o ambiente local
+
+# Configuração para o ambiente de Produção
+production:
+  dispatchers:
+    - poll_interval: 1.second
+      batch_size: 50
+  workers:
+    - queues: "*"
+      threads: 5            # Sobe para 5 threads em produção para aguentar maior volumetria
+      polling_interval: 0.2.seconds

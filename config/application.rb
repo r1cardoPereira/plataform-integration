@@ -16,6 +16,11 @@ module PlataformIntagration
     # Common ones are `templates`, `generators`, or `middleware`, for example.
     config.autoload_lib(ignore: %w[assets tasks])
 
+    # --- CONFIGURAÇÃO DA TAREFA ENG-001 ---
+    # Define o Solid Queue como o adaptador global de Background Jobs
+    config.active_job.queue_adapter = :solid_queue
+    # --------------------------------------
+
     config.generators do |g|
       g.orm :active_record, primary_key_type: :uuid
     end
