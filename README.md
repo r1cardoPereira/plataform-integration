@@ -599,6 +599,27 @@ bundle exec bundler-audit check --update
 
 ---
 
+## 🐳 Como Rodar em Desenvolvimento
+
+Para rodar todo o ecossistema de desenvolvimento (Rails API, Worker Solid Queue, PostgreSQL e pgAdmin) com um único comando, utilize o Docker Compose.
+
+### 1. Inicializar o Ambiente
+Certifique-se de que o Docker esteja rodando e execute:
+```bash
+docker compose up --build
+```
+> 💡 **Nota:** O container do servidor Rails executa automaticamente as migrações e preparação do banco (`bin/rails db:prepare`) ao inicializar.
+
+### 2. Testar o Pipeline Ponta a Ponta (E2E)
+Criamos um script interativo de teste E2E que insere massa de teste no banco de dados, realiza uma chamada REST real de ingestão de evento na API local (`http://localhost:3000`), aguarda o processamento do Solid Queue e valida a gravação do histórico de jobs e logs de auditoria.
+
+Com o ambiente rodando, execute o script em outro terminal:
+```bash
+docker compose exec web bin/test_e2e_pipeline.rb
+```
+
+---
+
 ## 🔑 Variáveis de Ambiente
 
 | Variável | Descrição | Obrigatória |
