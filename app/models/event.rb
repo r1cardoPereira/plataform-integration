@@ -2,7 +2,7 @@ class Event < ApplicationRecord
   belongs_to :project
 
   # Um evento pode referenciar múltiplos arquivos e ter várias tentativas de job [cite: 148, 151]
-  has_many :files, dependent: :destroy
+  has_many :event_files, dependent: :destroy
   has_many :jobs, dependent: :destroy
 
   # Lista de status válidos na pipeline [cite: 36, 82, 86]

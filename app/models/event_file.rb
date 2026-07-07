@@ -1,4 +1,4 @@
-class File < ApplicationRecord
+class EventFile < ApplicationRecord
   belongs_to :event
 
   validates :storage_key, presence: true
