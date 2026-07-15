@@ -5,6 +5,39 @@ info:
   version: v1
   description: Documentação dos endpoints da plataforma de orquestração de eventos.
 paths:
+  "/api/v1/audit_logs":
+    get:
+      summary: Lista os audit logs de eventos do tenant autenticado
+      tags:
+      - Observabilidade — Audit Logs
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Audit logs retornados com isolamento multitenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    action:
+                      type: string
+                      example: event_processed
+                    details:
+                      type: string
+                    event_id:
+                      type: string
+                      format: uuid
+                    created_at:
+                      type: string
+                      format: date-time
+        '401':
+          description: Não autenticado — JWT ausente ou inválido
   "/api/v1/auth/login":
     post:
       summary: Efetua login do usuário e emite o Token JWT
@@ -27,6 +60,16 @@ paths:
                     type: string
                   user:
                     type: object
+                    properties:
+                      id:
+                        type: integer
+                      email:
+                        type: string
+                      role:
+                        type: string
+                        enum:
+                        - regular
+                        - master_admin
         '401':
           description: Credenciais inválidas ou não autorizadas
       requestBody:
@@ -63,6 +106,84 @@ paths:
       responses:
         '200':
           description: Logout concluído com sucesso e token revogado
+  "/api/v1/customers":
+    get:
+      summary: Lista todos os clientes da plataforma (apenas Master Admin)
+      tags:
+      - Master Admin — Gestão de Clientes
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Lista de customers retornada com sucesso
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    slug:
+                      type: string
+                    status:
+                      type: string
+                    created_at:
+                      type: string
+                      format: date-time
+        '403':
+          description: Acesso negado — usuário não é Master Admin
+        '401':
+          description: Não autenticado — token JWT ausente ou inválido
+    post:
+      summary: Cria um novo cliente na plataforma (apenas Master Admin)
+      tags:
+      - Master Admin — Gestão de Clientes
+      security:
+      - UserJwtAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: Slug auto-gerado quando omitido no payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  slug:
+                    type: string
+        '403':
+          description: Acesso negado — somente Master Admin pode criar customers
+        '422':
+          description: Slug duplicado — violação de unicidade
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customer:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      example: Nova Empresa SA
+                    slug:
+                      type: string
+                      example: nova-empresa-sa
+                      description: Opcional — gerado automaticamente a partir do name
+                        se omitido
+                  required:
+                  - name
   "/api/v1/events":
     post:
       summary: Recebe e enfileira um payload de evento de sistemas parceiros
@@ -121,6 +242,406 @@ paths:
                   - payload
               required:
               - event
+  "/api/v1/integrations":
+    get:
+      summary: Lista as integrações do tenant autenticado
+      tags:
+      - Painel Admin — Integrações
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Lista de integrações retornada (sem expor credenciais)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    system_type:
+                      type: string
+                      enum:
+                      - webhook
+                      - salesforce
+                      - sap
+                    active:
+                      type: boolean
+                    created_at:
+                      type: string
+                      format: date-time
+        '401':
+          description: Não autenticado — JWT ausente ou inválido
+    post:
+      summary: Cria uma nova integração associada a um projeto do tenant
+      tags:
+      - Painel Admin — Integrações
+      security:
+      - UserJwtAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: Integração criada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  system_type:
+                    type: string
+        '404':
+          description: project_id não pertence ao tenant — isolamento multitenant
+        '422':
+          description: system_type inválido — falha de validação
+        '401':
+          description: Não autenticado — não cria integração
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                integration:
+                  type: object
+                  properties:
+                    project_id:
+                      type: string
+                      format: uuid
+                      description: Deve pertencer ao tenant autenticado
+                    name:
+                      type: string
+                      example: SAP OData Hub
+                    system_type:
+                      type: string
+                      enum:
+                      - webhook
+                      - salesforce
+                      - sap
+                      example: sap
+                    credentials:
+                      type: object
+                      example:
+                        url: https://sap.example.com
+                        user: sap_user
+                        password: secret
+                  required:
+                  - project_id
+                  - name
+                  - system_type
+                  - credentials
+  "/api/v1/jobs":
+    get:
+      summary: Lista os jobs de processamento do tenant autenticado
+      tags:
+      - Observabilidade — Jobs
+      security:
+      - UserJwtAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        description: 'Filtra jobs por status (ex: running, success, failed)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Jobs retornados com suporte a filtro por status e isolamento
+            multitenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    status:
+                      type: string
+                      enum:
+                      - running
+                      - success
+                      - failed
+                    error_message:
+                      type: string
+                      nullable: true
+                    event_id:
+                      type: string
+                      format: uuid
+                    created_at:
+                      type: string
+                      format: date-time
+                    updated_at:
+                      type: string
+                      format: date-time
+        '401':
+          description: Não autenticado — JWT ausente ou inválido
+  "/api/v1/jobs/{id}":
+    get:
+      summary: Exibe os detalhes de um job específico do tenant
+      tags:
+      - Observabilidade — Jobs
+      security:
+      - UserJwtAuth: []
+      parameters:
+      - name: id
+        in: path
+        format: uuid
+        required: true
+        description: UUID do Job
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Detalhes do job retornados com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  error_message:
+                    type: string
+                    nullable: true
+                  event_id:
+                    type: string
+                    format: uuid
+        '404':
+          description: Job não encontrado ou pertence a outro tenant (isolamento multitenant)
+        '401':
+          description: Não autenticado
+  "/api/v1/mappings":
+    get:
+      summary: Lista os mapeamentos do tenant autenticado
+      tags:
+      - Painel Admin — Mapeamentos
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Lista de mapeamentos retornada com isolamento multitenant
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    event_type:
+                      type: string
+                    rules:
+                      type: object
+                    integration_id:
+                      type: string
+                      format: uuid
+                    created_at:
+                      type: string
+                      format: date-time
+        '401':
+          description: Não autenticado — JWT ausente ou inválido
+    post:
+      summary: Cria um novo mapeamento para uma integração do tenant
+      tags:
+      - Painel Admin — Mapeamentos
+      security:
+      - UserJwtAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: Mapeamento criado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  event_type:
+                    type: string
+        '404':
+          description: integration_id de outro tenant — isolamento multitenant
+        '422':
+          description: rules vazio — falha de validação
+        '401':
+          description: Não autenticado
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mapping:
+                  type: object
+                  properties:
+                    integration_id:
+                      type: string
+                      format: uuid
+                      description: Deve pertencer ao tenant autenticado
+                    name:
+                      type: string
+                      example: Mapeamento Pedido
+                    event_type:
+                      type: string
+                      example: order_created
+                    rules:
+                      type: object
+                      example:
+                        destination_field: "$.payload.id"
+                  required:
+                  - integration_id
+                  - name
+                  - event_type
+                  - rules
+  "/api/v1/projects":
+    get:
+      summary: Lista os projetos do tenant autenticado
+      tags:
+      - Painel Admin — Projetos
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Lista de projetos do tenant retornada com sucesso
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    api_key:
+                      type: string
+                    created_at:
+                      type: string
+                      format: date-time
+        '401':
+          description: Não autenticado — JWT ausente ou inválido
+    post:
+      summary: Cria um novo projeto associado ao tenant autenticado
+      tags:
+      - Painel Admin — Projetos
+      security:
+      - UserJwtAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: Projeto criado com sucesso e api_key gerada automaticamente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  api_key:
+                    type: string
+        '422':
+          description: Dados inválidos — nome ausente ou em branco
+        '401':
+          description: Não autenticado — não cria nenhum projeto
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                project:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      example: Novo Projeto ERP
+                  required:
+                  - name
+  "/api/v1/users":
+    post:
+      summary: Cria e vincula um novo usuário a um tenant (apenas Master Admin)
+      tags:
+      - Master Admin — Gestão de Usuários
+      security:
+      - UserJwtAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: Usuário provisionado e vinculado ao tenant com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  email:
+                    type: string
+                  role:
+                    type: string
+                    enum:
+                    - regular
+                    - master_admin
+                  customer_id:
+                    type: string
+                    format: uuid
+        '422':
+          description: E-mail já cadastrado na plataforma
+        '403':
+          description: Acesso negado — somente Master Admin pode provisionar usuários
+        '401':
+          description: Não autenticado — JWT ausente
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                      example: carlos@xpto.com
+                    password:
+                      type: string
+                      example: password123
+                    customer_id:
+                      type: string
+                      format: uuid
+                      description: UUID do tenant ao qual o usuário será vinculado
+                  required:
+                  - email
+                  - password
+                  - customer_id
 components:
   securitySchemes:
     UserJwtAuth:

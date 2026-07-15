@@ -37,7 +37,8 @@ gem "thruster", require: false
 gem "image_processing", "~> 1.2"
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
-# gem "rack-cors"
+gem "rack-cors"
+gem "rack-attack"
 
 # Gems do Swagger para o ambiente de produção/geral
 gem "rswag"
@@ -50,6 +51,8 @@ group :development, :test do
   # Framework de testes focado em comportamento e suporte ao Rswag
   gem "rspec-rails", "~> 7.0" # Versão estável com suporte ao Rails 8
   gem "rswag-specs"
+  gem "webmock"
+  gem "simplecov", require: false
 
   # Audits gems for known security defects (use config/bundler-audit.yml to ignore issues)
   gem "bundler-audit", require: false

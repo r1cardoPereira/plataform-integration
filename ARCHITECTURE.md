@@ -723,3 +723,15 @@ graph TD
 | **Decisão** | Adotar atribuições de atributos estáticos e alinhados diretamente ao schema real e fixo da tabela `audit_logs` (como `action` e `details`), removendo qualquer dependência de introspecção do ActiveRecord. |
 | **Consequências** | ✅ Ganho significativo de performance ao evitar consultas repetitivas de metadados de banco de dados · ✅ Comportamento determinístico e contratos de dados explícitos · ⚠️ Requer refatoração explícita do código de auditoria caso o schema venha a mudar no futuro |
 
+---
+
+### ADR-010: Controle de Acesso por Roles, CORS Dinâmico e Rack::Attack
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | Necessidade de conectar de forma robusta e segura o painel administrativo React com o Rails 8 API, corrigindo permissões frágeis (`customer_id == 1`), vazamento de token no body e adicionando controle contra abuso e força bruta. |
+| **Decisão** | 1. Implementar o enum `role` no modelo `User` para controle de acesso declarativo no frontend.<br>2. Transmitir o token JWT apenas no header `Authorization` no login/logout.<br>3. Carregar origens do CORS dinamicamente da ENV `CORS_ORIGINS`.<br>4. Implementar a gem `rack-attack` com limites de requisição por IP para proteção dos endpoints de login e ingestão. |
+| **Consequências** | ✅ Sessão e tokens protegidos contra interceptações simples · ✅ Facilidade de implantação multi-ambiente via ENV · ✅ Proteção robusta contra brute force e ataques de negação de serviço (DoS) · ⚠️ Dependência de cache/Redis ativa para contagem dos limites |
+
+

@@ -28,19 +28,38 @@ RSpec.describe 'API de Autenticação (Portal Admin)', type: :request do
 
         schema type: :object, properties: {
           message: { type: :string },
-          user: { type: :object }
+          user: {
+            type: :object,
+            properties: {
+              id:    { type: :integer },
+              email: { type: :string },
+              role:  { type: :string, enum: %w[regular master_admin] }
+            }
+          }
         }
 
         let(:customer) { Customer.create!(name: 'Empresa Teste', slug: 'empresa-teste') }
-
-        # CORREÇÃO: Passamos o Hash puro. O Rswag cuida da conversão para JSON internamente
         let(:credentials) { { user: { email: 'admin@empresa.com', password: 'password123' } } }
 
         before do
-          User.create!(email: 'admin@empresa.com', password: 'password123', password_confirmation: 'password123', customer: customer)
+          User.create!(email: 'admin@empresa.com', password: 'password123',
+                       password_confirmation: 'password123', customer: customer)
         end
 
-        run_test!
+        it 'retorna role no body e token no header Authorization' do |example|
+          submit_request(example.metadata)
+
+          expect(response).to have_http_status(:ok)
+          body = JSON.parse(response.body)
+
+          # Token no header — não no body (decisão 1B)
+          expect(response.headers['Authorization']).to be_present
+          expect(body).not_to have_key('token')
+
+          # Role no body — não customer_id (decisão 2A)
+          expect(body['user']['role']).to be_in(%w[regular master_admin])
+          expect(body['user']).not_to have_key('customer_id')
+        end
       end
 
       response '401', 'Credenciais inválidas ou não autorizadas' do

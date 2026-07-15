@@ -7,19 +7,21 @@ class Api::V1::Auth::SessionsController < Devise::SessionsController
 
   private
 
-  # Invocado automaticamente após o login bem-sucedido
+  # Invocado automaticamente após o login bem-sucedido pelo Devise-JWT.
+  # O token JWT fica exclusivamente no header Authorization (decisão 1B).
+  # O body expõe id, email e role para o frontend montar o auth store.
   def respond_with(resource, _opts = {})
     render json: {
       message: "Login efetuado com sucesso.",
       user: {
-        id: resource.id,
+        id:    resource.id,
         email: resource.email,
-        customer_id: resource.customer_id
+        role:  resource.role
       }
     }, status: :ok
   end
 
-  # CORREÇÃO: Adicionado *args para aceitar o parâmetro dinâmico do Devise-JWT
+  # Aceita parâmetro dinâmico do Devise-JWT no destroy
   def respond_to_on_destroy(*args)
     render json: {
       message: "Logout efetuado com sucesso. Token inserido na denylist."

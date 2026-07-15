@@ -40,6 +40,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/up || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   # ⚙️ Worker de Background Jobs (Solid Queue)
   worker:
@@ -64,7 +69,7 @@ services:
       db:
         condition: service_healthy
       web:
-        condition: service_started
+        condition: service_healthy
 
   # 📊 Visualizador do Banco de Dados (pgAdmin 4)
   pgadmin:
