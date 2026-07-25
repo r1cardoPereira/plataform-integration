@@ -1,6 +1,5 @@
 # app/controllers/api/v1/jobs_controller.rb
 class Api::V1::JobsController < Api::V1::AdminBaseController
-
   # GET /api/v1/jobs
   def index
     jobs = Job

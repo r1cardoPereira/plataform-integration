@@ -4,6 +4,7 @@ class MappingEngine
     @event = event
     @project = event.project
     @payload = event.payload
+    @extractor = PayloadExtractor.new(@payload)
   end
 
   def execute!
@@ -45,11 +46,11 @@ class MappingEngine
       target_key = rule["target"]    # Ex: 'LastName'
       transform_type = rule["transform"] # Ex: 'UPPERCASE'
 
-      # Extrai o valor do JSON original resolvendo os nós aninhados
-      raw_value = extract_value_by_path(source_path)
+      # Extrai o valor do JSON original resolvendo os nós aninhados usando PayloadExtractor
+      raw_value = @extractor.value_at(source_path)
 
-      # Aplica a transformação dinâmica
-      transformed_fields[target_key] = apply_transformation(raw_value, transform_type)
+      # Aplica a transformação dinâmica usando DataTransformer
+      transformed_fields[target_key] = DataTransformer.apply(raw_value, transform_type, rule["options"] || {})
     end
 
     # Retorna o payload estruturado junto com o objeto final de destino (ex: 'Lead')
@@ -57,34 +58,5 @@ class MappingEngine
       target_object: rules["target_object"],
       data: transformed_fields
     }
-  end
-
-  # Resolve caminhos separados por ponto como "driver.name" dentro do Hash do payload
-  def extract_value_by_path(path)
-    return nil if path.blank?
-
-    keys = path.split(".").map(&:to_s)
-    @payload.dig(*keys)
-  rescue StandardError
-    nil
-  end
-
-  # Motor de Transformações sem código do nosso MVP
-  def apply_transformation(value, type)
-    return nil if value.nil?
-
-    case type
-    when "UPPERCASE"
-      value.to_s.upcase
-    when "LOWERCASE"
-      value.to_s.downcase
-    when "FORMAT_DATE"
-      # Tenta converter strings de data para o padrão ISO americano YYYY-MM-DD
-      Time.parse(value.to_s).strftime("%Y-%m-%d")
-    else
-      value # Se não houver transformação cadastrada, passa o dado puro
-    end
-  rescue StandardError
-    value # Fallback seguro se a transformação da fórmula falhar
   end
 end

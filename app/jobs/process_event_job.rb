@@ -3,6 +3,10 @@ class ProcessEventJob < ApplicationJob
   queue_as :default
 
   def perform(event_id)
+    # Transição atômica de status para evitar processamento paralelo
+    updated_rows = Event.where(id: event_id, status: "PENDING").update_all(status: "PROCESSING")
+    return if updated_rows == 0
+
     event = Event.find_by(id: event_id)
     return unless event
 
@@ -61,15 +65,15 @@ class ProcessEventJob < ApplicationJob
   # Roteia para o conector correto baseado no system_type da Integration
   def dispatch_to_connector(integration, payload, job_log)
     connector = case integration.system_type
-                when "salesforce"
+    when "salesforce"
                   SalesforceConnector.new(integration, payload, job_log)
-                when "sap"
+    when "sap"
                   SapConnector.new(integration, payload, job_log)
-                when "webhook"
+    when "webhook"
                   build_webhook_dispatcher(integration, payload, job_log)
-                else
+    else
                   raise StandardError, "system_type desconhecido: '#{integration.system_type}'"
-                end
+    end
 
     connector.deliver!
   end
