@@ -32,3 +32,4 @@
 /config/*.key
 .agents/
 coverage/
+/load_test_e2e.rb
