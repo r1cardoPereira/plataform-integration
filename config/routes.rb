@@ -16,6 +16,14 @@ Rails.application.routes.draw do
       # --- Ingestão externa (autenticação via X-API-KEY) ---
       resources :events, only: [ :create ]
 
+      # --- Mock Receiver para Desenvolvimento/Testes de Carga (Simula Salesforce, SAP, Webhooks) ---
+      match "mock_receiver/*path", to: ->(env) {
+        [ 200, { "Content-Type" => "application/json", "x-csrf-token" => "mock-csrf-token" }, [ '{"id":"mock_id_123","status":"success","success":true}' ] ]
+      }, via: :all
+      match "mock_receiver", to: ->(env) {
+        [ 200, { "Content-Type" => "application/json", "x-csrf-token" => "mock-csrf-token" }, [ '{"id":"mock_id_123","status":"success","success":true}' ] ]
+      }, via: :all
+
       # --- Painel Admin: Master (apenas customer_id == 1) ---
       resources :customers, only: [ :index, :create ]
       resources :users,     only: [ :create ]
