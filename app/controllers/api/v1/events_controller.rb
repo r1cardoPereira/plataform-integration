@@ -1,11 +1,10 @@
 # app/controllers/api/v1/events_controller.rb
 class Api::V1::EventsController < ActionController::API
-
   # POST /api/v1/events — ingestão externa via X-API-KEY (sem JWT)
-  before_action :authenticate_project!, only: [:create]
+  before_action :authenticate_project!, only: [ :create ]
 
   # GET /api/v1/events, GET /api/v1/events/:id, POST /api/v1/events/:id/retry — painel admin via JWT
-  before_action :authenticate_user_jwt!, only: [:index, :show, :retry]
+  before_action :authenticate_user_jwt!, only: [ :index, :show, :retry ]
 
   attr_reader :current_project, :current_user
 

@@ -49,5 +49,33 @@ RSpec.describe ProcessEventJob, type: :job do
         }.to raise_error(StandardError, "DB down")
       end
     end
+
+    context 'quando o evento já está sendo processado por outro worker' do
+      it 'não processa o evento novamente e encerra silenciosamente' do
+        event.update!(status: 'PROCESSING')
+
+        expect(MappingEngine).not_to receive(:new)
+
+        expect {
+          ProcessEventJob.perform_now(event.id)
+        }.not_to change(AuditLog, :count)
+
+        expect(event.reload.status).to eq('PROCESSING')
+      end
+    end
+
+    context 'garantia de concorrência' do
+      it 'marca status como PROCESSING durante a execução' do
+        status_during_run = nil
+        allow_any_instance_of(MappingEngine).to receive(:execute!) do
+          status_during_run = event.reload.status
+          []
+        end
+
+        ProcessEventJob.perform_now(event.id)
+        expect(status_during_run).to eq('PROCESSING')
+        expect(event.reload.status).to eq('SUCCESS')
+      end
+    end
   end
 end

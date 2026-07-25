@@ -24,7 +24,7 @@ services:
       dockerfile: Dockerfile.dev
       network: host
     container_name: event_platform_web
-    command: bash -c "rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
+    command: bash -c "bundle install && rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
     volumes:
       - .:/rails
       - bundle_data:/usr/local/bundle
@@ -34,6 +34,7 @@ services:
       DB_HOST: db
       RAILS_ENV: development
       RAILS_LOG_TO_STDOUT: "true"
+      RAILS_MAX_THREADS: 50
       AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
       AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
       AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"
@@ -62,6 +63,7 @@ services:
       DB_HOST: db
       RAILS_ENV: development
       RAILS_LOG_TO_STDOUT: "true"
+      RAILS_MAX_THREADS: 50
       AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
       AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
       AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"

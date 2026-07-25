@@ -37,7 +37,7 @@ graph LR
     SQ --> ME["MappingEngine"]
     ME --> SF["Salesforce\nConnector"]
     ME --> SAP["SAP ERP\nConnector"]
-    ME --> WH["Webhook HTTP\nDispatcher"]
+    ME --> WH["Webhook HTTP\nConnector"]
 ```
 
 ---
@@ -80,7 +80,7 @@ graph TB
         BASE["BaseConnector\n(Template Method)"]
         SFC["SalesforceConnector"]
         SAPC["SapConnector"]
-        WD["WebhookDispatcher"]
+        WAC["WebhookAdapterConnector"]
     end
 
     subgraph Jobs["Job Layer (Solid Queue)"]
@@ -100,8 +100,8 @@ graph TB
     EC --> PEJ
     PEPJ --> PEJ
     PEJ --> ME
-    ME --> PE & DT & WD & ELM
-    BASE --> SFC & SAPC
+    ME --> PE & DT & ELM
+    BASE --> SFC & SAPC & WAC
     ELM --> AL
 ```
 
@@ -145,7 +145,7 @@ plataform-integration/
 │   │   ├── base_connector.rb           # Contrato base (Template Method)
 │   │   ├── salesforce_connector.rb     # Integração Salesforce REST
 │   │   ├── sap_connector.rb            # Integração SAP OData + RFC
-│   │   ├── webhook_dispatcher.rb       # Dispatcher HTTP genérico
+│   │   ├── webhook_adapter_connector.rb # Integração Webhook HTTP (BaseConnector)
 │   │   ├── mapping_engine.rb           # Orquestra transformações
 │   │   ├── payload_extractor.rb        # Extração por dot-notation
 │   │   ├── data_transformer.rb         # Motor de transformações
@@ -339,13 +339,14 @@ sequenceDiagram
     Note over Q,J: Processamento assíncrono
     Q->>J: perform(event_id)
     J->>ME: MappingEngine.new(event).execute!
-    ME->>ME: Busca Mappings por project+event_type
-    ME->>ME: PayloadExtractor + DataTransformer
     ME-->>J: [{mapping_id, payload}]
-            J->>D: WebhookDispatcher.new(mapping_id, payload, event).dispatch!
-    D->>T: HTTP POST (payload JSON)
-    T-->>D: 200 OK
-    D-->>J: true
+    loop Para cada output
+        J->>BASE: for_integration(integration, payload, event)
+        BASE->>BASE: execute_delivery (via subconector)
+        BASE->>Target: HTTP POST / REST / OData
+        Target-->>BASE: 2xx Success
+        BASE-->>J: true
+    end
 
     Note over J: Cron: a cada 1 min
     Q->>J: PendingEventProcessorJob.perform
@@ -435,11 +436,11 @@ end
 - **OData:** Handshake CSRF (`X-CSRF-Token: Fetch`) + POST com cookies de sessão
 - **RFC:** Estrutura para execução via SAP NW RFC SDK nativo (mock em dev)
 
-### `WebhookDispatcher`
-- HTTP POST genérico com timeout configurado (5s)
-- Suporte a Bearer token nas credentials
-- Recebe o objeto `event` explicitamente no construtor — elimina a race condition da Issue #5
-- Cria `Job` record diretamente via `event.jobs.create!` (associação correta garantida)
+### `WebhookAdapterConnector`
+- Herda de `BaseConnector` (Template Method), usufruindo da padronização de tratamento de erros e auditoria de jobs.
+- Realiza HTTP POST genérico com timeout configurado (5s).
+- Suporta autenticação via Bearer token recuperado das credenciais da integração.
+- Utiliza a trait/mecanismo nativo do conector para reportar status e salvar o histórico de execuções de forma robusta.
 
 ---
 
@@ -611,12 +612,18 @@ docker compose up -d --build
 > 💡 **Nota:** O container do servidor Rails executa automaticamente as migrações e preparação do banco (`bin/rails db:prepare`) ao inicializar.
 
 ### 2. Testar o Pipeline Ponta a Ponta (E2E)
-Criamos um script interativo de teste E2E que insere massa de teste no banco de dados, realiza uma chamada REST real de ingestão de evento na API local (`http://localhost:3000`), aguarda o processamento do Solid Queue e valida a gravação do histórico de jobs e logs de auditoria.
-
-Com o ambiente rodando, execute o script em outro terminal:
+Criamos um script interativo de teste E2E simples que insere massa de teste no banco de dados, realiza uma chamada REST real de ingestão de evento na API local, aguarda o processamento do Solid Queue e valida o histórico de auditoria:
 ```bash
-docker-compose exec web bin/rails runner bin/test_e2e_pipeline.rb
+docker compose exec web bin/rails runner bin/test_e2e_pipeline.rb
 ```
+
+### 3. Teste de Carga E2E
+Para testar a concorrência sob carga (incluindo as três esteiras: Webhook, Salesforce e SAP), execute o script de estresse e performance:
+```bash
+# Executa 500 requisições com concorrência de 20 threads paralelas
+docker compose exec web bin/rails runner /rails/load_test_e2e.rb 500 20
+```
+> ⚠️ **Nota:** Erros HTTP 429 durante o teste de carga de 500 requisições são normais e esperados devido à limitação de taxa (Rack::Attack) ativada em ambiente de desenvolvimento.
 
 ---
 

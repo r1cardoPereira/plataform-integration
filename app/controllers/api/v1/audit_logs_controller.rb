@@ -1,6 +1,5 @@
 # app/controllers/api/v1/audit_logs_controller.rb
 class Api::V1::AuditLogsController < Api::V1::AdminBaseController
-
   # GET /api/v1/audit_logs
   def index
     logs = AuditLog

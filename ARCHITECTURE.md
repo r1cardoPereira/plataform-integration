@@ -90,7 +90,7 @@ graph LR
         BASE["BaseConnector\n(Template Method)"]
         SFC["SalesforceConnector"]
         SAPC["SapConnector"]
-        WD["WebhookDispatcher"]
+        WAC["WebhookAdapterConnector"]
     end
 
     subgraph Jobs["Job Layer (Solid Queue)"]
@@ -118,11 +118,11 @@ graph LR
     ME --> PE
     ME --> DT
     ME --> TPV
-    ME --> WD
     ME --> ELM
 
     BASE --> SFC
     BASE --> SAPC
+    BASE --> WAC
 
     ELM --> AL
     ELM --> EVT
@@ -265,7 +265,7 @@ sequenceDiagram
     participant Extractor as PayloadExtractor
     participant Transformer as DataTransformer
     participant Validator as TargetPayloadValidator
-    participant Dispatcher as WebhookDispatcher
+    participant BaseConn as BaseConnector
     participant Target as Sistema Destino
     participant Lifecycle as EventLifecycleManager
     participant Audit as AuditLog
@@ -287,8 +287,8 @@ sequenceDiagram
     Note over Queue,Job: (Assíncrono — Solid Queue Worker)
 
     Queue->>Job: perform(event_id)
-    Job->>DB: Event.find_by(id: event_id)
-    DB-->>Job: Event com payload
+    Job->>DB: Event.where(id: event_id, status: 'PENDING').update_all(status: 'PROCESSING')
+    Note over Job,DB: Lock Atômico: se retorno for 1, prossegue; senão, aborta.
 
     Job->>Engine: MappingEngine.new(event).execute!
     Engine->>DB: Busca Mappings por (project_id + event_type + active)
@@ -314,16 +314,16 @@ sequenceDiagram
         Engine->>DB: event.update!(status: SUCCESS)
 
         loop Para cada mapping_id + payload
-        Job->>Dispatcher: WebhookDispatcher.new(mapping_id, payload, event).dispatch!
-            Dispatcher->>DB: Job.create!(status: running)
-            Dispatcher->>Target: HTTP POST (payload JSON)
+            Job->>BaseConn: for_integration(integration, payload, event)
+            BaseConn->>DB: Job.create!(status: running)
+            BaseConn->>Target: HTTP/REST/OData Request
 
-            alt Resposta 2xx
-                Target-->>Dispatcher: 200 OK
-                Dispatcher->>DB: job.update!(status: success)
+            alt Resposta Sucesso (2xx)
+                Target-->>BaseConn: Response 2xx
+                BaseConn->>DB: job.update!(status: success)
             else Resposta erro
-                Target-->>Dispatcher: 4xx / 5xx
-                Dispatcher->>DB: job.update!(status: failed, error_message)
+                Target-->>BaseConn: 4xx / 5xx / Timeout
+                BaseConn->>DB: job.update!(status: failed, error_message)
             end
         end
     end
@@ -733,5 +733,27 @@ graph TD
 | **Contexto** | Necessidade de conectar de forma robusta e segura o painel administrativo React com o Rails 8 API, corrigindo permissões frágeis (`customer_id == 1`), vazamento de token no body e adicionando controle contra abuso e força bruta. |
 | **Decisão** | 1. Implementar o enum `role` no modelo `User` para controle de acesso declarativo no frontend.<br>2. Transmitir o token JWT apenas no header `Authorization` no login/logout.<br>3. Carregar origens do CORS dinamicamente da ENV `CORS_ORIGINS`.<br>4. Implementar a gem `rack-attack` com limites de requisição por IP para proteção dos endpoints de login e ingestão. |
 | **Consequências** | ✅ Sessão e tokens protegidos contra interceptações simples · ✅ Facilidade de implantação multi-ambiente via ENV · ✅ Proteção robusta contra brute force e ataques de negação de serviço (DoS) · ⚠️ Dependência de cache/Redis ativa para contagem dos limites |
+
+---
+
+### ADR-011: Transição de Estado Atômica no Processamento de Eventos
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | Em cenários de alta concorrência com múltiplos workers de background (Solid Queue) e retentativas automáticas, havia o risco de race condition onde dois workers tentavam processar o mesmo evento `PENDING` simultaneamente, gerando chamadas duplicadas nos conectores externos. |
+| **Decisão** | Adotar uma instrução de alteração de status atômica no início da execução do job usando `Event.where(id: event_id, status: "PENDING").update_all(status: "PROCESSING")`. Se o retorno for `1`, o worker adquiriu a trava exclusiva e prossegue; se for `0`, o worker aborta imediatamente a execução. |
+| **Consequências** | ✅ Prevenção total de processamento duplicado sem necessidade de travas distribuídas (Redis locks) · ✅ Aproveitamento de transações ACID nativas do PostgreSQL · ⚠️ Em caso de falha catastrófica do worker durante o processamento, o evento permanece como `PROCESSING` e precisará de intervenção ou limpeza do supervisor. |
+
+---
+
+### ADR-012: Padronização da Esteira de Conectores (WebhookAdapterConnector)
+
+| | Detalhe |
+|---|---|
+| **Status** | Aceito |
+| **Contexto** | O envio de webhooks era tratado de forma ad-hoc pela classe `WebhookDispatcher`, que não herdava de `BaseConnector`, duplicando a lógica de logs, auditoria, tratamento de retry e salvamento de `Job`. |
+| **Decisão** | Remover a classe obsoleta `WebhookDispatcher` e substituí-la por `WebhookAdapterConnector`, herdando diretamente de `BaseConnector` e integrando-se nativamente ao motor de mapeamento dinâmico. |
+| **Consequências** | ✅ Eliminação de código redundante (DRY) · ✅ Auditoria e monitoramento unificados para todas as esteiras (Salesforce, SAP, Webhook) · ✅ Centralização das regras de tratamento de exceções HTTP e timeouts na camada base. |
 
 

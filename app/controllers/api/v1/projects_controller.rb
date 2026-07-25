@@ -1,6 +1,5 @@
 # app/controllers/api/v1/projects_controller.rb
 class Api::V1::ProjectsController < Api::V1::AdminBaseController
-
   # GET /api/v1/projects
   # Retorna apenas os projetos do tenant do usuário logado
   def index

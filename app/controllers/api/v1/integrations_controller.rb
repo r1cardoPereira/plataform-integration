@@ -1,6 +1,5 @@
 # app/controllers/api/v1/integrations_controller.rb
 class Api::V1::IntegrationsController < Api::V1::AdminBaseController
-
   # GET /api/v1/integrations
   def index
     integrations = Integration

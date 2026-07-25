@@ -30,7 +30,7 @@ class UserProvisioner
 
   def call
     customer = Customer.find_by(id: @customer_id)
-    return failure(["Tenant não encontrado com o ID informado."]) unless customer
+    return failure([ "Tenant não encontrado com o ID informado." ]) unless customer
 
     user = User.new(
       email:                 @user_params[:email],

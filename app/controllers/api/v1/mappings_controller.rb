@@ -1,6 +1,5 @@
 # app/controllers/api/v1/mappings_controller.rb
 class Api::V1::MappingsController < Api::V1::AdminBaseController
-
   # GET /api/v1/mappings
   def index
     mappings = Mapping
