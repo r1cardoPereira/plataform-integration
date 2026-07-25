@@ -24,7 +24,7 @@ services:
       dockerfile: Dockerfile.dev
       network: host
     container_name: event_platform_web
-    command: bash -c "rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
+    command: bash -c "bundle install && rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
     volumes:
       - .:/rails
       - bundle_data:/usr/local/bundle
