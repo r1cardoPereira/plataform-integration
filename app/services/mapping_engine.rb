@@ -1,9 +1,9 @@
 # app/services/mapping_engine.rb
 class MappingEngine
   def initialize(event)
-    @event = event
-    @project = event.project
-    @payload = event.payload
+    @event     = event
+    @project   = event.project
+    @payload   = event.payload
     @extractor = PayloadExtractor.new(@payload)
   end
 
@@ -25,6 +25,18 @@ class MappingEngine
       # 2. Executa a transformação baseada nas regras do JSONB
       target_payload = transform_payload(mapping.rules)
 
+      # 3. Valida o payload transformado antes de enfileirar a entrega
+      #    Erros de validação são registrados mas não bloqueiam os outros mapeamentos
+      validator = TargetPayloadValidator.new(target_payload[:data], mapping.rules)
+      unless validator.validate!
+        Rails.logger.warn(
+          "[MappingEngine] Payload inválido para mapping_id=#{mapping.id}: #{validator.errors.join('; ')}"
+        )
+        # Modos de falha documentados: campo obrigatório ausente, tipo errado, excede max_length
+        # Não propaga exceção — registra e pula este mapeamento para não afetar os demais
+        next
+      end
+
       processed_outputs << { mapping_id: mapping.id, payload: target_payload }
     end
 
@@ -42,8 +54,8 @@ class MappingEngine
     fields_rules = rules["fields"] || []
 
     fields_rules.each do |rule|
-      source_path = rule["source"]   # Ex: 'driver.name'
-      target_key = rule["target"]    # Ex: 'LastName'
+      source_path    = rule["source"]    # Ex: 'driver.name'
+      target_key     = rule["target"]    # Ex: 'LastName'
       transform_type = rule["transform"] # Ex: 'UPPERCASE'
 
       # Extrai o valor do JSON original resolvendo os nós aninhados usando PayloadExtractor

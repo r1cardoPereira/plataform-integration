@@ -85,5 +85,53 @@ RSpec.describe MappingEngine, type: :service do
       # Status permanece PENDING — ProcessEventJob finaliza via EventLifecycleManager
       expect(event_sem_mapping.reload.status).to eq('PENDING')
     end
+
+    context 'quando o mapping possui regras de validação' do
+      let!(:mapping_com_validacao) do
+        Mapping.create!(
+          integration: integration,
+          name: 'Mapeamento Com Validação',
+          event_type: 'delivery_validated',
+          rules: {
+            target_object: 'Lead',
+            fields: [
+              { source: 'driver.first_name', target: 'FirstName', transform: 'UPPERCASE' }
+            ],
+            required: [ 'FirstName' ],
+            types: { 'FirstName' => 'string' }
+          }
+        )
+      end
+
+      it 'inclui o mapping no resultado quando o payload é válido' do
+        event_valido = Event.create!(
+          project: project,
+          external_id: 'evt_valido',
+          event_type: 'delivery_validated',
+          payload: { driver: { first_name: 'carlos' } }
+        )
+
+        result = MappingEngine.new(event_valido).execute!
+        expect(result).not_to be_empty
+        expect(result.first[:payload][:data]['FirstName']).to eq('CARLOS')
+      end
+
+      it 'ignora o mapping sem quebrar quando o payload é inválido (campo obrigatório ausente)' do
+        event_invalido = Event.create!(
+          project: project,
+          external_id: 'evt_invalido',
+          event_type: 'delivery_validated',
+          payload: { driver: {} } # first_name ausente — FirstName será nil
+        )
+
+        # Não deve lançar exceção, apenas omitir o mapping inválido
+        expect {
+          result = MappingEngine.new(event_invalido).execute!
+          # Payload inválido → mapping pulado → array vazio
+          expect(result).to be_empty
+        }.not_to raise_error
+      end
+    end
   end
 end
+
