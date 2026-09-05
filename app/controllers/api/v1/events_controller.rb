@@ -4,7 +4,7 @@ class Api::V1::EventsController < ActionController::API
   before_action :authenticate_project!, only: [ :create ]
 
   # GET /api/v1/events, GET /api/v1/events/:id, POST /api/v1/events/:id/retry — painel admin via JWT
-  before_action :authenticate_user_jwt!, only: [ :index, :show, :retry ]
+  before_action :authenticate_admin!, only: [ :index, :show, :retry ]
 
   attr_reader :current_project, :current_user
 
@@ -16,22 +16,28 @@ class Api::V1::EventsController < ActionController::API
       .where(projects: { customer_id: current_user.customer_id })
       .order(created_at: :desc)
 
-    events = events.where(status: params[:status])     if params[:status].present?
+    events = events.where(status: params[:status])       if params[:status].present?
     events = events.where(event_type: params[:event_type]) if params[:event_type].present?
 
-    render json: events.map { |e| serialize_event(e) }
+    page     = (params[:page].presence || 1).to_i.clamp(1, Float::INFINITY)
+    per_page = (params[:per_page].presence || 25).to_i.clamp(1, 100)
+
+    total   = events.count
+    records = events.offset((page - 1) * per_page).limit(per_page)
+
+    render json: {
+      data:  records.map { |e| serialize_event(e) },
+      meta:  { total: total, page: page, per_page: per_page, total_pages: (total.to_f / per_page).ceil }
+    }
   end
 
   # GET /api/v1/events/:id
   def show
-    event = Event
-      .joins(:project)
-      .where(projects: { customer_id: current_user.customer_id })
-      .find_by(id: params[:id])
-
+    event = scoped_event(params[:id])
     return render json: { error: "Evento não encontrado." }, status: :not_found unless event
 
     render json: serialize_event(event).merge(
+      payload: event.payload,
       jobs: event.jobs.order(created_at: :desc).map { |j|
         { id: j.id, status: j.status, error_message: j.error_message, created_at: j.created_at }
       }
@@ -40,11 +46,7 @@ class Api::V1::EventsController < ActionController::API
 
   # POST /api/v1/events/:id/retry
   def retry
-    event = Event
-      .joins(:project)
-      .where(projects: { customer_id: current_user.customer_id })
-      .find_by(id: params[:id])
-
+    event = scoped_event(params[:id])
     return render json: { error: "Evento não encontrado." }, status: :not_found unless event
 
     unless event.status == "FAILED"
@@ -81,6 +83,7 @@ class Api::V1::EventsController < ActionController::API
 
   private
 
+  # Autentica via X-API-KEY — para ingestão externa de eventos
   def authenticate_project!
     api_key = request.headers["X-API-KEY"]
     @current_project = Project.find_by(api_key: api_key)
@@ -90,13 +93,19 @@ class Api::V1::EventsController < ActionController::API
            status: :unauthorized
   end
 
-  def authenticate_user_jwt!
+  # Autentica via JWT — para o painel admin. Verifica denylist via Warden.
+  def authenticate_admin!
     token = request.headers["Authorization"]&.split(" ")&.last
     return unauthorized_jwt! if token.blank?
 
     payload = Warden::JWTAuth::TokenDecoder.new.call(token)
-    @current_user = User.find_by(id: payload["sub"])
-    unauthorized_jwt! unless @current_user
+    user    = User.find_by(id: payload["sub"])
+
+    # Verifica se o token foi revogado (logout)
+    return unauthorized_jwt! unless user
+    return unauthorized_jwt! if JwtDenylist.exists?(jti: payload["jti"])
+
+    @current_user = user
   rescue JWT::DecodeError, JWT::ExpiredSignature
     unauthorized_jwt!
   end
@@ -104,6 +113,14 @@ class Api::V1::EventsController < ActionController::API
   def unauthorized_jwt!
     render json: { error: "Não autorizado", message: "Token JWT ausente ou inválido." },
            status: :unauthorized
+  end
+
+  # Retorna evento com escopo de tenant garantido
+  def scoped_event(id)
+    Event
+      .joins(:project)
+      .where(projects: { customer_id: current_user.customer_id })
+      .find_by(id: id)
   end
 
   def event_params
