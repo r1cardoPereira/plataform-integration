@@ -9,9 +9,9 @@ Rails.application.routes.draw do
 
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
-      get "up",     to: "rails/health#show"
-      get "health", to: "rails/health#show"
-      get "ping",   to: "rails/health#show"
+      get "up",     to: "health#show"
+      get "health", to: "health#show"
+      get "ping",   to: "health#show"
       # --- Autenticação JWT ---
       devise_scope :user do
         post   "auth/login",  to: "auth/sessions#create"
