@@ -32,11 +32,10 @@ ActiveSupport.on_load(:active_record) do
       key_derivation_salt: key_derivation_salt
     )
   else
-    Rails.logger.warn("[ActiveRecord::Encryption] ENV keys missing. Using default production fallback keys.") rescue nil
-    ActiveRecord::Encryption.configure(
-      primary_key: "GTJ2cqK9N5nCkdmqsAPxVgtmIY6HwajS",
-      deterministic_key: "PyeKkJa0KvEb3a0ctvRHFVXtzd5WoYGv",
-      key_derivation_salt: "8Qle64RZyhgJq95RJUicwGU1jqW7KFPK"
-    )
+    missing = []
+    missing << "AR_ENCRYPTION_PRIMARY_KEY" if primary_key.blank?
+    missing << "AR_ENCRYPTION_DETERMINISTIC_KEY" if deterministic_key.blank?
+    missing << "AR_ENCRYPTION_KEY_DERIVATION_SALT" if key_derivation_salt.blank?
+    raise "ActiveRecord Encryption keys missing in production environment: #{missing.join(', ')}"
   end
 end
