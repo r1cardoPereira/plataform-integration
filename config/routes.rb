@@ -9,9 +9,9 @@ Rails.application.routes.draw do
 
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
-      get "up",     to: ->(env) { [ 200, { "Content-Type" => "application/json" }, [ '{"status":"ok","message":"pong"}' ] ] }
-      get "health", to: ->(env) { [ 200, { "Content-Type" => "application/json" }, [ '{"status":"ok","message":"pong"}' ] ] }
-      get "ping",   to: ->(env) { [ 200, { "Content-Type" => "application/json" }, [ '{"status":"ok","message":"pong"}' ] ] }
+      get "up",     to: "rails/health#show"
+      get "health", to: "rails/health#show"
+      get "ping",   to: "rails/health#show"
       # --- Autenticação JWT ---
       devise_scope :user do
         post   "auth/login",  to: "auth/sessions#create"
