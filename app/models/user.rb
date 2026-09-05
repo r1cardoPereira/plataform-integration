@@ -1,12 +1,38 @@
 class User < ApplicationRecord
-  # Módulos essenciais do Devise + Ativação do JWT
+  # Módulos essenciais do Devise + Ativação do JWT e OmniAuth
   devise :database_authenticatable, :registerable,
          :recoverable, :rememberable, :validatable,
-         :jwt_authenticatable, jwt_revocation_strategy: JwtDenylist
+         :jwt_authenticatable, :omniauthable,
+         jwt_revocation_strategy: JwtDenylist,
+         omniauth_providers: [ :google_oauth2, :github ]
 
   # Perfis de acesso: regular (padrão) ou master_admin (acesso pleno à plataforma)
   enum :role, { regular: 0, master_admin: 1 }, default: :regular
 
   # Vínculo Multi-tenant
   belongs_to :customer
+
+  # Localiza usuário existente por provider/uid ou email, ou registra novo usuário social
+  def self.from_omniauth(auth)
+    user = find_by(provider: auth.provider, uid: auth.uid) || find_by(email: auth.info.email)
+
+    if user
+      user.update(
+        provider: auth.provider,
+        uid: auth.uid,
+        avatar_url: auth.info.image
+      )
+      user
+    else
+      default_customer = Customer.first || Customer.create!(name: "Master Tenant", slug: "master-tenant")
+      create!(
+        email: auth.info.email,
+        password: Devise.friendly_token[0, 20],
+        provider: auth.provider,
+        uid: auth.uid,
+        avatar_url: auth.info.image,
+        customer: default_customer
+      )
+    end
+  end
 end

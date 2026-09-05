@@ -10,7 +10,9 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_07_14_172801) do
+ActiveRecord::Schema[8.1].define(version: 2026_09_05_180500) do
+  create_schema "extensions"
+
   # These are extensions that must be enabled in order to support this database
   enable_extension "extensions.pg_stat_statements"
   enable_extension "extensions.pgcrypto"
@@ -63,9 +65,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_07_14_172801) do
 
   create_table "public.integrations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "active", default: true, null: false
+    t.string "auth_type", default: "api_key", null: false
     t.datetime "created_at", null: false
     t.text "credentials_ciphertext"
+    t.string "instance_url"
     t.string "name", null: false
+    t.string "oauth_access_token"
+    t.string "oauth_client_id"
+    t.string "oauth_client_secret"
+    t.datetime "oauth_expires_at"
+    t.string "oauth_refresh_token"
     t.uuid "project_id", null: false
     t.string "system_type", null: false
     t.datetime "updated_at", null: false
@@ -234,17 +243,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_07_14_172801) do
   end
 
   create_table "public.users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "avatar_url"
     t.datetime "created_at", null: false
     t.uuid "customer_id", null: false
     t.string "email", default: "", null: false
     t.string "encrypted_password", default: "", null: false
+    t.string "provider"
     t.datetime "remember_created_at"
     t.datetime "reset_password_sent_at"
     t.string "reset_password_token"
     t.integer "role", default: 0, null: false
+    t.string "uid"
     t.datetime "updated_at", null: false
     t.index ["customer_id"], name: "index_users_on_customer_id"
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["provider", "uid"], name: "index_users_on_provider_and_uid", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 

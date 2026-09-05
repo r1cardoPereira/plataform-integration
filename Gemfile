@@ -22,6 +22,10 @@ gem "solid_cable"
 
 gem "devise"
 gem "devise-jwt"
+gem "omniauth"
+gem "omniauth-google-oauth2"
+gem "omniauth-github"
+gem "omniauth-rails_csrf_protection"
 gem "redis"
 
 # Reduces boot times through caching; required in config/boot.rb

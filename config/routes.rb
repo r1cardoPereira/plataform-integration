@@ -1,5 +1,7 @@
 Rails.application.routes.draw do
-  devise_for :users, defaults: { format: :json }, skip: :all
+  devise_for :users, defaults: { format: :json }, skip: :all, controllers: {
+    omniauth_callbacks: "api/v1/auth/omniauth_callbacks"
+  }
   mount Rswag::Ui::Engine => "/api-docs"
   mount Rswag::Api::Engine => "/api-docs"
 
@@ -12,11 +14,19 @@ Rails.application.routes.draw do
       get "up",     to: "health#show"
       get "health", to: "health#show"
       get "ping",   to: "health#show"
-      # --- Autenticação JWT ---
+      # --- Autenticação JWT & OmniAuth ---
       devise_scope :user do
         post   "auth/login",  to: "auth/sessions#create"
         delete "auth/logout", to: "auth/sessions#destroy"
+        get    "auth/google_oauth2/callback", to: "auth/omniauth_callbacks#google_oauth2"
+        post   "auth/google_oauth2/callback", to: "auth/omniauth_callbacks#google_oauth2"
+        get    "auth/github/callback", to: "auth/omniauth_callbacks#github"
+        post   "auth/github/callback", to: "auth/omniauth_callbacks#github"
       end
+
+      # --- Conectores OAuth2 Enterprise (Salesforce / SAP) ---
+      get "integrations/:id/oauth/authorize", to: "oauth_integrations#authorize_url"
+      get "integrations/oauth/:provider/callback", to: "oauth_integrations#callback"
 
       # --- Mock Receiver para Desenvolvimento/Testes de Carga (Simula Salesforce, SAP, Webhooks) ---
       match "mock_receiver/*path", to: ->(env) {

@@ -2,17 +2,22 @@ class Integration < ApplicationRecord
   belongs_to :project
   has_many :mappings, dependent: :destroy
 
-  # Lista de sistemas suportados no MVP da plataforma
   SYSTEM_TYPES = %w[salesforce sap webhook].freeze
+  AUTH_TYPES = %w[api_key oauth2].freeze
 
   # Criptografia real via ActiveRecord::Encryption (AES-256-GCM).
-  # Os dados são armazenados na coluna 'credentials_ciphertext' como texto opaco.
-  # O accessor 'credentials' transparentemente encripta/decripta no acesso ao modelo.
   encrypts :credentials_ciphertext
+  encrypts :oauth_client_secret
+  encrypts :oauth_access_token
+  encrypts :oauth_refresh_token
 
   validates :name, presence: true
   validates :system_type, presence: true, inclusion: { in: SYSTEM_TYPES }
-  validates :credentials_ciphertext, presence: true
+  validates :auth_type, presence: true, inclusion: { in: AUTH_TYPES }
+
+  def oauth2?
+    auth_type == "oauth2"
+  end
 
   # Accessor de conveniência: lê/escreve como Hash Ruby, criptografando por baixo
   def credentials
