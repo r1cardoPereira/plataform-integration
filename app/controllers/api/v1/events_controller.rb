@@ -32,6 +32,7 @@ class Api::V1::EventsController < ActionController::API
     return render json: { error: "Evento não encontrado." }, status: :not_found unless event
 
     render json: serialize_event(event).merge(
+      payload: event.payload,
       jobs: event.jobs.order(created_at: :desc).map { |j|
         { id: j.id, status: j.status, error_message: j.error_message, created_at: j.created_at }
       }
