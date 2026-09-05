@@ -29,13 +29,7 @@ production:
     url: <%= ENV["DATABASE_URL"] %>
   cache:
     <<: *primary_production
-    url: <%= ENV.fetch("DATABASE_CACHE_URL") { ENV["DATABASE_URL"] } %>
-    migrations_paths: db/cache_migrate
   queue:
     <<: *primary_production
-    url: <%= ENV.fetch("DATABASE_QUEUE_URL") { ENV["DATABASE_URL"] } %>
-    migrations_paths: db/queue_migrate
   cable:
     <<: *primary_production
-    url: <%= ENV.fetch("DATABASE_CABLE_URL") { ENV["DATABASE_URL"] } %>
-    migrations_paths: db/cable_migrate
