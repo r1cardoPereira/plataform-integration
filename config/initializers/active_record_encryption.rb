@@ -13,17 +13,17 @@
 #   AR_ENCRYPTION_KEY_DERIVATION_SALT
 #
 ActiveSupport.on_load(:active_record) do
-  primary_key = ENV.fetch("AR_ENCRYPTION_PRIMARY_KEY") do
-    Rails.application.credentials.dig(:active_record_encryption, :primary_key)
-  end
+  primary_key = ENV["AR_ENCRYPTION_PRIMARY_KEY"] ||
+                  ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"] ||
+                  Rails.application.credentials.dig(:active_record_encryption, :primary_key)
 
-  deterministic_key = ENV.fetch("AR_ENCRYPTION_DETERMINISTIC_KEY") do
-    Rails.application.credentials.dig(:active_record_encryption, :deterministic_key)
-  end
+  deterministic_key = ENV["AR_ENCRYPTION_DETERMINISTIC_KEY"] ||
+                      ENV["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"] ||
+                      Rails.application.credentials.dig(:active_record_encryption, :deterministic_key)
 
-  key_derivation_salt = ENV.fetch("AR_ENCRYPTION_KEY_DERIVATION_SALT") do
-    Rails.application.credentials.dig(:active_record_encryption, :key_derivation_salt)
-  end
+  key_derivation_salt = ENV["AR_ENCRYPTION_KEY_DERIVATION_SALT"] ||
+                        ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"] ||
+                        Rails.application.credentials.dig(:active_record_encryption, :key_derivation_salt)
 
   # Em teste/desenvolvimento sem chaves configuradas, usa valores dummy para não quebrar
   if primary_key.present? && deterministic_key.present? && key_derivation_salt.present?
