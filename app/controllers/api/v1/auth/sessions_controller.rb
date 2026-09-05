@@ -11,8 +11,10 @@ class Api::V1::Auth::SessionsController < Devise::SessionsController
   # O token JWT fica exclusivamente no header Authorization (decisão 1B).
   # O body expõe id, email e role para o frontend montar o auth store.
   def respond_with(resource, _opts = {})
+    token = request.env['warden-jwt_auth.token'] || response.headers['Authorization']&.sub(/^Bearer\s+/, '')
     render json: {
       message: "Login efetuado com sucesso.",
+      token: token,
       user: {
         id:    resource.id,
         email: resource.email,
