@@ -3,10 +3,14 @@ Rails.application.routes.draw do
   mount Rswag::Ui::Engine => "/api-docs"
   mount Rswag::Api::Engine => "/api-docs"
 
-  get "up" => "rails/health#show", as: :rails_health_check
+  root to: "rails/health#show"
+  get "up"     => "rails/health#show", as: :rails_health_check
+  get "health" => "rails/health#show"
 
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
+      get "health", to: ->(env) { [ 200, { "Content-Type" => "application/json" }, [ '{"status":"ok","message":"pong"}' ] ] }
+      get "ping",   to: ->(env) { [ 200, { "Content-Type" => "application/json" }, [ '{"status":"ok","message":"pong"}' ] ] }
       # --- Autenticação JWT ---
       devise_scope :user do
         post   "auth/login",  to: "auth/sessions#create"
