@@ -60,4 +60,15 @@ Devise.setup do |config|
     # Tempo de expiração do token (1 dia)
     jwt.expiration_time = 1.day.to_i
   end
+
+  # --- CONFIGURAÇÃO OMNIAUTH SOCIAL LOGIN ---
+  config.omniauth :google_oauth2,
+                  ENV.fetch("GOOGLE_CLIENT_ID", "dummy_google_client_id"),
+                  ENV.fetch("GOOGLE_CLIENT_SECRET", "dummy_google_client_secret"),
+                  scope: "email,profile"
+
+  config.omniauth :github,
+                  ENV.fetch("GITHUB_CLIENT_ID", "dummy_github_client_id"),
+                  ENV.fetch("GITHUB_CLIENT_SECRET", "dummy_github_client_secret"),
+                  scope: "user:email"
 end

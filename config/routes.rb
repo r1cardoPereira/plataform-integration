@@ -18,6 +18,8 @@ Rails.application.routes.draw do
       devise_scope :user do
         post   "auth/login",  to: "auth/sessions#create"
         delete "auth/logout", to: "auth/sessions#destroy"
+        get    "auth/google_oauth2", to: "auth/omniauth_callbacks#passthru", as: :user_google_oauth2_omniauth_authorize
+        get    "auth/github",        to: "auth/omniauth_callbacks#passthru", as: :user_github_omniauth_authorize
         get    "auth/google_oauth2/callback", to: "auth/omniauth_callbacks#google_oauth2"
         post   "auth/google_oauth2/callback", to: "auth/omniauth_callbacks#google_oauth2"
         get    "auth/github/callback", to: "auth/omniauth_callbacks#github"

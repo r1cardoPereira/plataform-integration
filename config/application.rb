@@ -38,6 +38,10 @@ module PlataformIntagration
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Required for OmniAuth in API mode
+    config.middleware.use ActionDispatch::Cookies
+    config.middleware.use ActionDispatch::Session::CookieStore, key: '_platform_integration_session'
+
     # Adiciona o middleware de rate limiting
     config.middleware.use Rack::Attack
   end
