@@ -26,6 +26,9 @@ Rails.application.routes.draw do
         post   "auth/github/callback", to: "auth/omniauth_callbacks#github"
       end
 
+      # --- Onboarding pós-OAuth (1 campo: nome da organização) ---
+      post "auth/onboarding", to: "auth/onboarding#create"
+
       # --- Conectores OAuth2 Enterprise (Salesforce / SAP) ---
       get "integrations/:id/oauth/authorize", to: "oauth_integrations#authorize_url"
       get "integrations/oauth/:provider/callback", to: "oauth_integrations#callback"

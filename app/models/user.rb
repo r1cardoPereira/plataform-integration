@@ -9,29 +9,36 @@ class User < ApplicationRecord
   # Perfis de acesso: regular (padrão) ou master_admin (acesso pleno à plataforma)
   enum :role, { regular: 0, master_admin: 1 }, default: :regular
 
-  # Vínculo Multi-tenant
-  belongs_to :customer
+  # Vínculo Multi-tenant — opcional até o onboarding ser concluído
+  belongs_to :customer, optional: true
 
-  # Localiza usuário existente por provider/uid ou email, ou registra novo usuário social
+  # Retorna true quando o usuário completou o onboarding (tem um Customer vinculado)
+  def onboarding_complete?
+    customer_id.present?
+  end
+
+  # Localiza usuário existente por provider/uid ou email, ou registra novo usuário social.
+  # Novos usuários são criados sem customer — o onboarding posterior vincula o tenant.
+  #
+  # @param auth [OmniAuth::AuthHash] hash de autenticação retornado pelo provedor OAuth
+  # @return [User] usuário encontrado ou criado
   def self.from_omniauth(auth)
     user = find_by(provider: auth.provider, uid: auth.uid) || find_by(email: auth.info.email)
 
     if user
       user.update(
         provider: auth.provider,
-        uid: auth.uid,
+        uid:      auth.uid,
         avatar_url: auth.info.image
       )
       user
     else
-      default_customer = Customer.first || Customer.create!(name: "Master Tenant", slug: "master-tenant")
       create!(
-        email: auth.info.email,
-        password: Devise.friendly_token[0, 20],
-        provider: auth.provider,
-        uid: auth.uid,
-        avatar_url: auth.info.image,
-        customer: default_customer
+        email:      auth.info.email,
+        password:   Devise.friendly_token[0, 20],
+        provider:   auth.provider,
+        uid:        auth.uid,
+        avatar_url: auth.info.image
       )
     end
   end
