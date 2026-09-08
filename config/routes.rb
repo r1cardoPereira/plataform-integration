@@ -56,7 +56,11 @@ Rails.application.routes.draw do
 
       # --- Painel Admin: Operação do tenant (autenticação via JWT) ---
       resources :projects,     only: [ :index, :create ]
-      resources :integrations, only: [ :index, :create, :update, :destroy ]
+      resources :integrations, only: [ :index, :create, :update, :destroy ] do
+        member do
+          post :test, to: "integrations#test_connection"
+        end
+      end
       resources :mappings,     only: [ :index, :create, :update, :destroy ]
 
       # --- Observabilidade ---
