@@ -16,6 +16,7 @@ Rails.application.routes.draw do
       get "ping",   to: "health#show"
       # --- Autenticação JWT & OmniAuth ---
       devise_scope :user do
+        get    "auth/me",     to: "auth/me#show"
         post   "auth/login",  to: "auth/sessions#create"
         delete "auth/logout", to: "auth/sessions#destroy"
         get    "auth/google_oauth2", to: "auth/omniauth_callbacks#passthru", as: :user_google_oauth2_omniauth_authorize

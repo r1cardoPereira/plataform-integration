@@ -33,7 +33,7 @@ RSpec.describe 'API de Autenticação (Portal Admin)', type: :request do
             properties: {
               id:    { type: :integer },
               email: { type: :string },
-              role:  { type: :string, enum: %w[regular master_admin] }
+              role:  { type: :string, enum: %w[regular admin_customer master_admin] }
             }
           }
         }
@@ -52,12 +52,12 @@ RSpec.describe 'API de Autenticação (Portal Admin)', type: :request do
           expect(response).to have_http_status(:ok)
           body = JSON.parse(response.body)
 
-          # Token no header — não no body (decisão 1B)
+          # Token no header e no body (suporte a OAuth/JWT)
           expect(response.headers['Authorization']).to be_present
-          expect(body).not_to have_key('token')
+          expect(body['token']).to be_present
 
           # Role no body — não customer_id (decisão 2A)
-          expect(body['user']['role']).to be_in(%w[regular master_admin])
+          expect(body['user']['role']).to be_in(%w[regular admin_customer master_admin])
           expect(body['user']).not_to have_key('customer_id')
         end
       end

@@ -34,8 +34,9 @@ module Api
                 slug: result.customer.slug
               },
               user: {
-                id:   current_user.id,
-                role: current_user.role
+                id:    current_user.id,
+                email: current_user.email,
+                role:  current_user.role
               }
             }, status: :created
           else
