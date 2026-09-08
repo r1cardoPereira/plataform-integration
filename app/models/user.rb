@@ -6,8 +6,8 @@ class User < ApplicationRecord
          jwt_revocation_strategy: JwtDenylist,
          omniauth_providers: [ :google_oauth2, :github ]
 
-  # Perfis de acesso: regular (padrão) ou master_admin (acesso pleno à plataforma)
-  enum :role, { regular: 0, master_admin: 1 }, default: :regular
+  # Perfis de acesso: regular (0 - membro), admin_customer (1 - admin do tenant), master_admin (2 - superadmin plataforma)
+  enum :role, { regular: 0, admin_customer: 1, master_admin: 2 }, default: :regular
 
   # Vínculo Multi-tenant — opcional até o onboarding ser concluído
   belongs_to :customer, optional: true

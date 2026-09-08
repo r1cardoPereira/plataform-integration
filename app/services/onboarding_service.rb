@@ -2,7 +2,7 @@
 #
 # Serviço responsável por concluir o onboarding pós-OAuth.
 # Cria o Customer com slug derivado do nome da organização,
-# vincula o usuário ao Customer e o promove a master_admin.
+# vincula o usuário ao Customer e o promove a admin_customer.
 #
 class OnboardingService
   Result = Struct.new(:success?, :customer, :errors, keyword_init: true)
@@ -30,7 +30,7 @@ class OnboardingService
 
     ActiveRecord::Base.transaction do
       customer = Customer.create!(name: @organization_name, slug: slug)
-      @user.update!(customer: customer, role: :master_admin)
+      @user.update!(customer: customer, role: :admin_customer)
       Result.new(success?: true, customer: customer, errors: [])
     end
   rescue ActiveRecord::RecordInvalid => e

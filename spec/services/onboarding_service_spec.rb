@@ -34,9 +34,9 @@ RSpec.describe OnboardingService, type: :service do
       expect(user.reload.customer).to be_a Customer
     end
 
-    it "promove o usuário a master_admin" do
+    it "promove o usuário a admin_customer" do
       call
-      expect(user.reload.role).to eq "master_admin"
+      expect(user.reload.role).to eq "admin_customer"
     end
   end
 

@@ -14,7 +14,7 @@ RSpec.describe "Api::V1::Auth::Onboarding", type: :request do
     let(:headers) { { "Authorization" => "Bearer #{token}" } }
 
     context "quando o token é válido e os parâmetros estão corretos" do
-      it "conclui o onboarding, cria o Customer e promove o usuário a master_admin" do
+      it "conclui o onboarding, cria o Customer e promove o usuário a admin_customer" do
         post "/api/v1/auth/onboarding",
              params: { onboarding: { organization_name: "Empresa Teste API" } },
              headers: headers
@@ -25,10 +25,10 @@ RSpec.describe "Api::V1::Auth::Onboarding", type: :request do
         expect(json["message"]).to eq("Onboarding concluído com sucesso.")
         expect(json["customer"]["name"]).to eq("Empresa Teste API")
         expect(json["customer"]["slug"]).to eq("empresa-teste-api")
-        expect(json["user"]["role"]).to eq("master_admin")
+        expect(json["user"]["role"]).to eq("admin_customer")
 
         expect(user.reload.onboarding_complete?).to be true
-        expect(user.master_admin?).to be true
+        expect(user.admin_customer?).to be true
       end
     end
 
