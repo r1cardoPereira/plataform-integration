@@ -28,8 +28,21 @@ module Api
             token = request.env["warden-jwt_auth.token"] || Warden::JWTAuth::UserEncoder.new.call(@user, :user, nil).first
             response.headers["Authorization"] = "Bearer #{token}"
 
-            frontend_url = ENV.fetch("FRONTEND_URL", "http://localhost:3001")
-            redirect_to "#{frontend_url}?token=#{token}&email=#{CGI.escape(@user.email)}", allow_other_host: true
+            frontend_url = ENV["FRONTEND_URL"]
+            if frontend_url.present?
+              redirect_to "#{frontend_url}?token=#{token}&email=#{CGI.escape(@user.email)}", allow_other_host: true
+            else
+              render json: {
+                message: "Autenticação via #{kind} efetuada com sucesso.",
+                token: token,
+                user: {
+                  id: @user.id,
+                  email: @user.email,
+                  role: @user.role,
+                  avatar_url: @user.avatar_url
+                }
+              }, status: :ok
+            end
           else
             render json: { error: "Não foi possível autenticar via #{kind}." }, status: :unprocessable_entity
           end
