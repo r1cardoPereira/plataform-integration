@@ -62,6 +62,10 @@ Devise.setup do |config|
   end
 
   # --- CONFIGURAÇÃO OMNIAUTH SOCIAL LOGIN ---
+  config.omniauth_path_prefix = "/api/v1/auth"
+  OmniAuth.config.allowed_request_methods = %i[post get]
+  OmniAuth.config.silence_get_warning = true
+
   config.omniauth :google_oauth2,
                   ENV.fetch("GOOGLE_CLIENT_ID", "dummy_google_client_id"),
                   ENV.fetch("GOOGLE_CLIENT_SECRET", "dummy_google_client_secret"),
