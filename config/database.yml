@@ -14,6 +14,7 @@ default: &default
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
   prepared_statements: false # Obrigatório para Supabase Transaction Pooler (PgBouncer porta 6543)
+  advisory_locks: false # Desativa advisory locks incompatíveis com PgBouncer Transaction Mode
 
 development:
   <<: *default
