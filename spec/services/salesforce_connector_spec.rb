@@ -134,6 +134,46 @@ RSpec.describe SalesforceConnector, type: :service do
     end
 
     # ==========================================================================
+    # ⚡ CENÁRIO 3B: AUTENTICAÇÃO SOAP DIRETA (USER + SENHA SEM CLIENT ID/SECRET)
+    # ==========================================================================
+    context 'com Autenticação SOAP direta (Username + Password sem Client ID)' do
+      let(:soap_integration) do
+        Integration.create!(
+          project: project,
+          name: 'Salesforce SOAP Direct',
+          system_type: 'salesforce',
+          encrypted_credentials: {
+            'instance_url' => 'https://login.salesforce.com',
+            'username'     => 'admin@hub.com',
+            'password'     => 'senha123token456'
+          }
+        )
+      end
+
+      it 'autentica via SOAP no primeiro envio e obtém o sessionId' do
+        connector = described_class.new(soap_integration, transformed_payload, job_log)
+
+        soap_xml_response = Net::HTTPOK.new('1.1', '200', 'OK')
+        allow(soap_xml_response).to receive(:body).and_return(
+          '<loginResponse><result><sessionId>session_id_soap_123</sessionId><serverUrl>https://na100.salesforce.com/services/Soap/u/57.0</serverUrl></result></loginResponse>'
+        )
+
+        mock_created_201 = Net::HTTPCreated.new('1.1', '201', 'Created')
+        allow(mock_created_201).to receive(:body).and_return({ 'id' => '00Q800_SOAP', 'success' => true }.to_json)
+
+        responses = [ soap_xml_response, mock_created_201 ]
+        allow_any_instance_of(Net::HTTP).to receive(:request) { responses.shift }
+
+        result = connector.deliver!
+
+        expect(result).to be true
+        expect(soap_integration.reload.credentials['access_token']).to eq('session_id_soap_123')
+        expect(soap_integration.credentials['instance_url']).to eq('https://na100.salesforce.com')
+        expect(job_log.reload.status).to eq('success')
+      end
+    end
+
+    # ==========================================================================
     # 🛑 CENÁRIO 4: FALHAS DE CONTRATO/REGRAS DE NEGÓCIO DO DESTINO
     # ==========================================================================
     context 'quando ocorrem falhas de validação de dados da API do Salesforce' do
