@@ -70,10 +70,12 @@ Devise.setup do |config|
   config.omniauth :google_oauth2,
                   ENV.fetch("GOOGLE_CLIENT_ID", "dummy_google_client_id"),
                   ENV.fetch("GOOGLE_CLIENT_SECRET", "dummy_google_client_secret"),
-                  scope: "email,profile"
+                  scope: "email,profile",
+                  path_prefix: "/api/v1/auth"
 
   config.omniauth :github,
                   ENV.fetch("GITHUB_CLIENT_ID", "dummy_github_client_id"),
                   ENV.fetch("GITHUB_CLIENT_SECRET", "dummy_github_client_secret"),
-                  scope: "user:email"
+                  scope: "user:email",
+                  path_prefix: "/api/v1/auth"
 end
