@@ -63,6 +63,7 @@ Devise.setup do |config|
 
   # --- CONFIGURAÇÃO OMNIAUTH SOCIAL LOGIN ---
   config.omniauth_path_prefix = "/api/v1/auth"
+  OmniAuth.config.path_prefix = "/api/v1/auth"
   OmniAuth.config.allowed_request_methods = %i[post get]
   OmniAuth.config.silence_get_warning = true
 
