@@ -101,11 +101,11 @@ jobs:
             echo "🔑 Autenticando no GHCR..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin || true
 
-            echo "🐳 Baixando nova versão do GHCR..."
-            docker compose pull web worker
+            echo "🐳 Baixando imagem do GHCR ou construindo localmente..."
+            docker compose pull web worker || true
 
-            echo "🔄 Subindo contêineres com variáveis em memória..."
-            docker compose up -d --force-recreate --remove-orphans
+            echo "🔄 Subindo contêineres..."
+            docker compose up -d --build --remove-orphans
 
             echo "🗄️ Executando migrações..."
             docker compose exec -T web bin/rails db:migrate
