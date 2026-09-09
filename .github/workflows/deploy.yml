@@ -63,27 +63,44 @@ jobs:
           username: ${{ secrets.LIGHTSAIL_USERNAME }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           port: ${{ secrets.LIGHTSAIL_PORT || '22' }}
+          envs: AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_REGION
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
           script: |
             set -e
             echo "🚀 Conectado à VM AWS Lightsail..."
             cd /var/www/plataform-integration
 
-            echo "📥 Atualizando arquivos do repositório..."
+            echo "📥 Atualizando código fonte..."
             git pull origin main
 
-            echo "🔑 Autenticando no GitHub Container Registry..."
+            echo "🔐 Carregando variáveis de ambiente do AWS Parameter Store (SSM) em memória..."
+            if ! command -v aws &> /dev/null; then
+              sudo apt update && sudo apt install -y awscli
+            fi
+
+            eval $(aws ssm get-parameters-by-path \
+              --path "/plataform-integration/production/" \
+              --with-decryption \
+              --region ${AWS_REGION:-us-east-1} \
+              --query "Parameters[*].[Name,Value]" \
+              --output text | awk '{split($1,a,"/"); print "export " a[4] "=\"" $2 "\""}')
+
+            echo "🔑 Autenticando no GHCR..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin || true
 
-            echo "🐳 Baixando nova versão da imagem (GHCR)..."
+            echo "🐳 Baixando nova versão do GHCR..."
             docker compose pull web worker
 
-            echo "🔄 Reiniciando serviços..."
+            echo "🔄 Subindo contêineres com variáveis em memória..."
             docker compose up -d --remove-orphans
 
-            echo "🗄️ Executando migrações do banco de dados..."
+            echo "🗄️ Executando migrações..."
             docker compose exec -T web bin/rails db:migrate
 
             echo "🧹 Limpando cache..."
             docker compose exec -T web bin/rails runner "Rails.cache.clear" || true
 
-            echo "✅ Deploy finalizado com sucesso!"
+            echo "✅ Deploy finalizado com sucesso via AWS SSM Parameter Store!"
