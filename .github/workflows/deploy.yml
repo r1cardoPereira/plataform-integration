@@ -80,37 +80,45 @@ jobs:
           script: |
             set -e
             export PATH=$PATH:/usr/local/bin:/snap/bin
-            export AWS_ACCESS_KEY_ID="${{ steps.aws-credentials.outputs.aws-access-key-id }}"
-            export AWS_SECRET_ACCESS_KEY="${{ steps.aws-credentials.outputs.aws-secret-access-key }}"
-            export AWS_SESSION_TOKEN="${{ steps.aws-credentials.outputs.aws-session-token }}"
+            export AWS_ACCESS_KEY_ID="${{ env.AWS_ACCESS_KEY_ID }}"
+            export AWS_SECRET_ACCESS_KEY="${{ env.AWS_SECRET_ACCESS_KEY }}"
+            export AWS_SESSION_TOKEN="${{ env.AWS_SESSION_TOKEN }}"
             export AWS_REGION="${{ secrets.AWS_REGION || 'us-east-1' }}"
 
             echo "🚀 Conectado à VM AWS Lightsail..."
             cd /var/www/plataform-integration
 
-            echo "📥 Atualizando código fonte..."
+            echo "📥 1. Atualizando código fonte..."
             git pull origin main
 
-            echo "🔐 Carregando variáveis de ambiente do AWS Secrets Manager..."
-            eval $(aws secretsmanager get-secret-value \
+            echo "🔐 2. Carregando variáveis de ambiente do AWS Secrets Manager..."
+            SECRETS_JSON=$(aws secretsmanager get-secret-value \
               --secret-id "plataform-integration/production" \
               --region "$AWS_REGION" \
               --query "SecretString" \
-              --output text | jq -r 'to_entries | .[] | "export " + .key + "=\"" + .value + "\""')
+              --output text)
 
-            echo "🔑 Autenticando no GHCR..."
+            if [ -n "$SECRETS_JSON" ]; then
+              eval $(echo "$SECRETS_JSON" | jq -r 'to_entries | .[] | "export " + .key + "=\"" + .value + "\""')
+              echo "✅ Segredos carregados com sucesso do Secrets Manager!"
+            else
+              echo "❌ Falha ao obter segredos do AWS Secrets Manager!"
+              exit 1
+            fi
+
+            echo "🔑 3. Autenticando no GHCR..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin || true
 
-            echo "🐳 Baixando imagem do GHCR ou construindo localmente..."
+            echo "🐳 4. Baixando imagem do GHCR ou construindo localmente..."
             docker compose pull web worker || true
 
-            echo "🔄 Subindo contêineres..."
+            echo "🔄 5. Subindo contêineres..."
             docker compose up -d --build --remove-orphans
 
-            echo "🗄️ Executando migrações..."
+            echo "🗄️ 6. Executando migrações..."
             docker compose exec -T web bin/rails db:migrate
 
-            echo "🧹 Limpando cache..."
+            echo "🧹 7. Limpando cache..."
             docker compose exec -T web bin/rails runner "Rails.cache.clear" || true
 
             echo "✅ Deploy finalizado com sucesso via AWS OIDC e Secrets Manager!"
