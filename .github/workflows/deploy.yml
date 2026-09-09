@@ -98,8 +98,9 @@ jobs:
               --output text)
 
             if [ -n "$SECRETS_JSON" ]; then
+              echo "$SECRETS_JSON" | jq -r 'to_entries | .[] | .key + "=\"" + .value + "\""' > .env
               eval $(echo "$SECRETS_JSON" | jq -r 'to_entries | .[] | "export " + .key + "=\"" + .value + "\""')
-              echo "✅ Segredos carregados com sucesso do Secrets Manager!"
+              echo "✅ Segredos carregados e salvos no arquivo .env com sucesso!"
             else
               echo "❌ Falha ao obter segredos do AWS Secrets Manager!"
               exit 1
