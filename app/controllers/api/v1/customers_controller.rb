@@ -4,15 +4,17 @@ class Api::V1::CustomersController < Api::V1::AdminBaseController
 
   # GET /api/v1/customers
   def index
-    customers = Customer.order(created_at: :desc)
+    customers = Customer.includes(:projects, :users).order(created_at: :desc)
 
     render json: customers.map { |c|
       {
-        id:         c.id,
-        name:       c.name,
-        slug:       c.slug,
-        status:     c.respond_to?(:status) ? c.status : "active",
-        created_at: c.created_at
+        id:             c.id,
+        name:           c.name,
+        slug:           c.slug,
+        status:         c.respond_to?(:status) ? c.status : "active",
+        projects_count: c.projects.size,
+        users_count:    c.users.size,
+        created_at:     c.created_at
       }
     }
   end

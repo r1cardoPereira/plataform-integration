@@ -52,7 +52,7 @@ Rails.application.routes.draw do
 
       # --- Painel Admin: Master (apenas master_admin role) ---
       resources :customers, only: [ :index, :create ]
-      resources :users,     only: [ :create ]
+      resources :users,     only: [ :index, :create ]
 
       # --- Painel Admin: Operação do tenant (autenticação via JWT) ---
       resources :projects,     only: [ :index, :create ]

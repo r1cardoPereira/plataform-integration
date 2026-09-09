@@ -2,10 +2,8 @@
 class Api::V1::AuditLogsController < Api::V1::AdminBaseController
   # GET /api/v1/audit_logs
   def index
-    logs = AuditLog
-      .where(customer_id: current_customer.id)
-      .order(created_at: :desc)
-      .limit(200)
+    scope = current_user.master_admin? ? AuditLog.all : AuditLog.where(customer_id: current_customer.id)
+    logs = scope.order(created_at: :desc).limit(200)
 
     render json: logs.map { |l|
       {
