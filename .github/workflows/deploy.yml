@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write # Obrigatorio para autenticacao sem chaves via AWS OIDC
 
 jobs:
   build-and-push:
@@ -56,6 +57,12 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Configure AWS Credentials via OIDC (Sem chaves fixas)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::232351199491:role/GitHubActions-Lightsail-Role' }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -63,11 +70,12 @@ jobs:
           username: ${{ secrets.LIGHTSAIL_USERNAME }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           port: ${{ secrets.LIGHTSAIL_PORT || '22' }}
-          envs: AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_REGION
+          envs: AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_SESSION_TOKEN,AWS_REGION
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          AWS_ACCESS_KEY_ID: ${{ env.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ env.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ env.AWS_REGION || 'us-east-1' }}
           script: |
             set -e
             echo "🚀 Conectado à VM AWS Lightsail..."
@@ -102,4 +110,4 @@ jobs:
             echo "🧹 Limpando cache..."
             docker compose exec -T web bin/rails runner "Rails.cache.clear" || true
 
-            echo "✅ Deploy finalizado com sucesso via AWS Secrets Manager!"
+            echo "✅ Deploy finalizado com sucesso via AWS OIDC e Secrets Manager!"
