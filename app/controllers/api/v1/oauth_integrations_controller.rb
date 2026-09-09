@@ -1,13 +1,13 @@
 # app/controllers/api/v1/oauth_integrations_controller.rb
-require 'base64'
-require 'json'
-require 'net/http'
+require "base64"
+require "json"
+require "net/http"
 
 module Api
   module V1
     class OauthIntegrationsController < Api::V1::AdminBaseController
-      skip_before_action :authenticate_user_jwt!, only: [:callback]
-      before_action :set_integration, only: [:authorize_url]
+      skip_before_action :authenticate_user_jwt!, only: [ :callback ]
+      before_action :set_integration, only: [ :authorize_url ]
 
       # GET /api/v1/integrations/:id/oauth/authorize
       def authorize_url

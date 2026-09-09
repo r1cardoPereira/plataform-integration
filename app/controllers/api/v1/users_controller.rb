@@ -5,6 +5,8 @@
 # Delega a lógica de criação ao UserProvisioner service.
 #
 class Api::V1::UsersController < Api::V1::AdminBaseController
+  before_action :require_master_admin!
+
   # GET /api/v1/users
   def index
     users = User.includes(:customer).order(created_at: :desc)

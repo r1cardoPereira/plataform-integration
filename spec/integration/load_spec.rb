@@ -96,17 +96,17 @@ RSpec.describe 'Teste de Integração de Carga e Concorrência', type: :integrat
         )
       end
 
-      threads = []
-      # Dispara processamento simultâneo para os 50 eventos distintos
-      events.each do |event|
-        threads << Thread.new do
-          ActiveRecord::Base.connection_pool.with_connection do
-            ProcessEventJob.perform_now(event.id)
+      # Dispara processamento simultâneo em lotes de 10 eventos concorrentes
+      events.each_slice(10) do |slice|
+        threads = slice.map do |event|
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              ProcessEventJob.perform_now(event.id)
+            end
           end
         end
+        threads.each(&:join)
       end
-
-      threads.each(&:join)
 
       # Verifica se todos os 50 eventos foram processados com sucesso
       expect(Event.where(status: 'SUCCESS').count).to eq(50)

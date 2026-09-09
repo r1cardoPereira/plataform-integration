@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Oauth::TokenRefreshService, type: :service do
   let(:customer) { Customer.create!(name: "Master Tenant", slug: "master-tenant") }
   let(:project) { Project.create!(name: "Default Project", customer: customer, api_key: "p_12345678") }
-  
+
   let(:integration) do
     Integration.create!(
       name: "Salesforce CRM",

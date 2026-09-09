@@ -7,4 +7,3 @@ RSpec.describe "Boot Logging Configuration" do
     expect($stdout.sync).to be(true)
   end
 end
-

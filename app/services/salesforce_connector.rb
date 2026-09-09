@@ -51,11 +51,11 @@ class SalesforceConnector < BaseConnector
 
     data_payload = if payload.is_a?(Hash) && (payload.key?(:data) || payload.key?("data"))
                      payload[:data] || payload["data"]
-                   elsif payload.is_a?(Hash)
+    elsif payload.is_a?(Hash)
                      payload.except(:target_object, "target_object")
-                   else
+    else
                      payload
-                   end
+    end
 
     request = Net::HTTP::Post.new(uri.path)
     request["Content-Type"] = "application/json"
@@ -137,9 +137,9 @@ class SalesforceConnector < BaseConnector
       new_instance_url = if server_url.present?
                            uri_server = URI.parse(server_url)
                            "#{uri_server.scheme}://#{uri_server.host}"
-                         else
+      else
                            auth_url
-                         end
+      end
 
       updated_credentials = credentials.merge(
         "access_token" => session_id,

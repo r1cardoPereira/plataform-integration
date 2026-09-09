@@ -21,11 +21,11 @@ class WebhookAdapterConnector < BaseConnector
     request["Authorization"] = "Bearer #{credentials['token']}" if credentials["token"].present?
     data_payload = if payload.is_a?(Hash) && (payload.key?(:data) || payload.key?("data"))
                      payload[:data] || payload["data"]
-                   elsif payload.is_a?(Hash)
+    elsif payload.is_a?(Hash)
                      payload.except(:target_object, "target_object")
-                   else
+    else
                      payload
-                   end
+    end
 
     request.body = data_payload.to_json
 

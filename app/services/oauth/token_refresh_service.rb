@@ -1,6 +1,6 @@
 # app/services/oauth/token_refresh_service.rb
-require 'net/http'
-require 'json'
+require "net/http"
+require "json"
 
 module Oauth
   class TokenRefreshService
@@ -21,9 +21,9 @@ module Oauth
 
     def refresh_token!
       case integration.system_type
-      when 'salesforce'
+      when "salesforce"
         refresh_salesforce_token
-      when 'sap'
+      when "sap"
         refresh_sap_token
       else
         true
@@ -35,12 +35,12 @@ module Oauth
     end
 
     def refresh_salesforce_token
-      host = integration.instance_url.presence || 'https://login.salesforce.com'
+      host = integration.instance_url.presence || "https://login.salesforce.com"
       token_url = "#{host.chomp('/')}/services/oauth2/token"
-      
+
       response = Net::HTTP.post_form(
         URI(token_url),
-        grant_type: 'refresh_token',
+        grant_type: "refresh_token",
         client_id: integration.oauth_client_id,
         client_secret: integration.oauth_client_secret,
         refresh_token: integration.oauth_refresh_token
@@ -49,8 +49,8 @@ module Oauth
       if response.is_a?(Net::HTTPSuccess)
         data = JSON.parse(response.body)
         integration.update!(
-          oauth_access_token: data['access_token'],
-          instance_url: data['instance_url'] || integration.instance_url,
+          oauth_access_token: data["access_token"],
+          instance_url: data["instance_url"] || integration.instance_url,
           oauth_expires_at: 2.hours.from_now
         )
         true
@@ -61,26 +61,26 @@ module Oauth
     end
 
     def refresh_sap_token
-      host = integration.instance_url.presence || 'https://my-sap-instance.com'
+      host = integration.instance_url.presence || "https://my-sap-instance.com"
       token_url = "#{host.chomp('/')}/oauth/token"
       uri = URI(token_url)
-      
+
       req = Net::HTTP::Post.new(uri)
       req.basic_auth(integration.oauth_client_id, integration.oauth_client_secret) if integration.oauth_client_id.present?
       req.set_form_data(
-        grant_type: 'refresh_token',
+        grant_type: "refresh_token",
         refresh_token: integration.oauth_refresh_token
       )
 
-      res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == 'https') do |http|
+      res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https") do |http|
         http.request(req)
       end
 
       if res.is_a?(Net::HTTPSuccess)
         data = JSON.parse(res.body)
         integration.update!(
-          oauth_access_token: data['access_token'],
-          oauth_expires_at: (data['expires_in'] || 3600).seconds.from_now
+          oauth_access_token: data["access_token"],
+          oauth_expires_at: (data["expires_in"] || 3600).seconds.from_now
         )
         true
       else
