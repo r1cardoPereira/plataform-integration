@@ -1,90 +1,99 @@
 services:
-  # 🐘 Banco de Dados PostgreSQL
-  db:
-    image: postgres:15-alpine
-    container_name: event_platform_postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password_secreta_mvp
-      POSTGRES_DB: event_integration_platform_development
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d event_integration_platform_development"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  # 🚀 Servidor de Aplicação Web (Puma)
+  # 🚀 Aplicação Web Rails 8 API (Puma)
   web:
     build:
       context: .
-      dockerfile: Dockerfile.dev
-      network: host
-    container_name: event_platform_web
-    command: bash -c "bundle install && rm -f tmp/pids/server.pid && bin/rails db:prepare && bin/rails server -b 0.0.0.0"
-    volumes:
-      - .:/rails
-      - bundle_data:/usr/local/bundle
-    ports:
-      - "3000:3000"
+      dockerfile: Dockerfile
+    container_name: plataform_integration_web
+    restart: always
+    command: ./bin/rails server -b 0.0.0.0 -p 3000
     environment:
-      DB_HOST: db
-      RAILS_ENV: development
+      RAILS_ENV: ${RAILS_ENV:-production}
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
+      AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
+      REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
-      RAILS_MAX_THREADS: 50
-      AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
-      AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
-      AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"
+      RAILS_MAX_THREADS: 5
     depends_on:
-      db:
+      redis:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 600M
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/up || exit 1"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 5
 
   # ⚙️ Worker de Background Jobs (Solid Queue)
   worker:
     build:
       context: .
-      dockerfile: Dockerfile.dev
-      network: host
-    container_name: event_platform_worker
-    # 🛠️ ALTERAÇÃO: Trocamos 'solid_queue start' por 'bin/rails solid_queue:start'
-    command: bash -c "bundle install && bin/rails solid_queue:start"
-    volumes:
-      - .:/rails
-      - bundle_data:/usr/local/bundle
+      dockerfile: Dockerfile
+    container_name: plataform_integration_worker
+    restart: always
+    command: ./bin/rails solid_queue:start
     environment:
-      DB_HOST: db
-      RAILS_ENV: development
+      RAILS_ENV: ${RAILS_ENV:-production}
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
+      AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
+      REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
-      RAILS_MAX_THREADS: 50
-      AR_ENCRYPTION_PRIMARY_KEY: "dummy_primary_key_for_dev_test_environments_only_32_bytes"
-      AR_ENCRYPTION_DETERMINISTIC_KEY: "dummy_deterministic_key_dev_test_env_32_bytes"
-      AR_ENCRYPTION_KEY_DERIVATION_SALT: "dummy_salt_dev_test"
+      RAILS_MAX_THREADS: 5
     depends_on:
-      db:
-        condition: service_healthy
       web:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 300M
 
-  # 📊 Visualizador do Banco de Dados (pgAdmin 4)
-  pgadmin:
-    image: dpage/pgadmin4
-    container_name: event_platform_pgadmin
-    environment:
-      PGADMIN_DEFAULT_EMAIL: admin@admin.com
-      PGADMIN_DEFAULT_PASSWORD: password_secreta_mvp
+  # ⚡ Redis para Cache Store e Rate Limit (Rack::Attack)
+  redis:
+    image: redis:7-alpine
+    container_name: plataform_integration_redis
+    restart: always
+    command: redis-server --maxmemory 100mb --maxmemory-policy allkeys-lru
     ports:
-      - "8080:80"
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 150M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # 🌐 Proxy Reverso Nginx
+  nginx:
+    image: nginx:alpine
+    container_name: plataform_integration_nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./config/nginx/app.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - db
+      web:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 100M
 
 volumes:
-  postgres_data:
-  bundle_data:
+  redis_data:

@@ -43,8 +43,12 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Memory cache store for single instance API deployment
-  config.cache_store = :memory_store
+  # Cache store: usa Redis se REDIS_URL estiver presente (para Rack::Attack persistente), senão :memory_store
+  if ENV["REDIS_URL"].present?
+    config.cache_store = :redis_cache_store, { url: ENV["REDIS_URL"] }
+  else
+    config.cache_store = :memory_store
+  end
 
   # Replace the default in-process and non-durable queuing backend for Active Job.
   config.active_job.queue_adapter = :solid_queue

@@ -1,0 +1,42 @@
+name: CD - Deploy to AWS Lightsail
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    name: Deploy to AWS Lightsail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Application via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.LIGHTSAIL_HOST }}
+          username: ${{ secrets.LIGHTSAIL_USERNAME }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          port: ${{ secrets.LIGHTSAIL_PORT || '22' }}
+          script: |
+            set -e
+            echo "🚀 Iniciando deploy na AWS Lightsail..."
+            cd /var/www/plataform-integration
+
+            echo "📥 Atualizando código fonte..."
+            git pull origin main
+
+            echo "🐳 Reconstruindo contêineres Docker..."
+            docker compose build web worker nginx
+
+            echo "🔄 Reiniciando serviços..."
+            docker compose up -d --remove-orphans
+
+            echo "🗄️ Executando migrações do banco de dados..."
+            docker compose exec -T web bin/rails db:migrate
+
+            echo "🧹 Limpando cache do Rails..."
+            docker compose exec -T web bin/rails runner "Rails.cache.clear"
+
+            echo "✅ Deploy concluído com sucesso!"
