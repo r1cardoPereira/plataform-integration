@@ -24,9 +24,9 @@ class Rack::Attack
     req.ip if HEALTH_PATHS.include?(req.path)
   end
 
-  # Bloqueio total em produção para /api-docs (Swagger UI expõe a superfície de ataque)
+  # Bloqueio em produção para /api-docs (opcional via ENV['DISABLE_SWAGGER_IN_PROD'])
   blocklist("bloquear api-docs em producao") do |req|
-    Rails.env.production? && req.path.start_with?("/api-docs")
+    ENV["DISABLE_SWAGGER_IN_PROD"] == "true" && req.path.start_with?("/api-docs")
   end
 
   # Bloqueio total em produção para /mock_receiver (endpoint de desenvolvimento)
