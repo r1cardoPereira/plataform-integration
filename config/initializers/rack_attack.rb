@@ -16,7 +16,7 @@ class Rack::Attack
   # mais do que 1 chamada a cada poucos segundos para monitoramento legítimo.
   # Qualquer flood acima disso é abuso ou DDoS.
   HEALTH_PATHS = %w[
-    /up /health /ping
+    / /up /health /ping
     /api/v1/up /api/v1/health /api/v1/ping
   ].freeze
 
