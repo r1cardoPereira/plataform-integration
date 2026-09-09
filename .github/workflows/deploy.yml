@@ -76,17 +76,16 @@ jobs:
             echo "📥 Atualizando código fonte..."
             git pull origin main
 
-            echo "🔐 Carregando variáveis de ambiente do AWS Parameter Store (SSM) em memória..."
-            if ! command -v aws &> /dev/null; then
-              sudo apt update && sudo apt install -y awscli
+            echo "🔐 Carregando variáveis de ambiente do AWS Secrets Manager..."
+            if ! command -v aws &> /dev/null || ! command -v jq &> /dev/null; then
+              sudo apt update && sudo apt install -y awscli jq
             fi
 
-            eval $(aws ssm get-parameters-by-path \
-              --path "/plataform-integration/production/" \
-              --with-decryption \
+            eval $(aws secretsmanager get-secret-value \
+              --secret-id "plataform-integration/production" \
               --region ${AWS_REGION:-us-east-1} \
-              --query "Parameters[*].[Name,Value]" \
-              --output text | awk '{split($1,a,"/"); print "export " a[4] "=\"" $2 "\""}')
+              --query "SecretString" \
+              --output text | jq -r 'to_entries | .[] | "export " + .key + "=\"" + .value + "\""')
 
             echo "🔑 Autenticando no GHCR..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin || true
@@ -103,4 +102,4 @@ jobs:
             echo "🧹 Limpando cache..."
             docker compose exec -T web bin/rails runner "Rails.cache.clear" || true
 
-            echo "✅ Deploy finalizado com sucesso via AWS SSM Parameter Store!"
+            echo "✅ Deploy finalizado com sucesso via AWS Secrets Manager!"
