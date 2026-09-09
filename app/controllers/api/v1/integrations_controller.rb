@@ -115,6 +115,7 @@ class Api::V1::IntegrationsController < Api::V1::AdminBaseController
       system_type: integration.system_type,
       active:      integration.active,
       project_id:  integration.project_id,
+      credentials: integration.credentials || {},
       created_at:  integration.created_at,
       updated_at:  integration.updated_at
     }

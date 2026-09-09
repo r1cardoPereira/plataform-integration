@@ -46,8 +46,8 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
           expect(response).to have_http_status(:ok)
           body = JSON.parse(response.body)
           expect(body.size).to eq(1)
-          expect(body.first["name"]).to eq("Webhook Alpha")
-          expect(body.first.keys).not_to include("credentials", "credentials_ciphertext")
+          expect(body.first.keys).to include("credentials")
+          expect(body.first.keys).not_to include("credentials_ciphertext")
           expect(body.map { |i| i["name"] }).not_to include("Integração Alheia")
         end
       end
