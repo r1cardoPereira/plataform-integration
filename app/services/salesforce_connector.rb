@@ -36,8 +36,9 @@ class SalesforceConnector < BaseConnector
   def send_request
     instance_url = credentials["instance_url"]
     access_token = credentials["access_token"]
-    sobject      = credentials["sobject"] || "Lead"
-    api_version  = credentials["api_version"] || "v61.0"
+    target_obj   = (payload.is_a?(Hash) && (payload[:target_object] || payload["target_object"])).presence
+    sobject      = target_obj || credentials["sobject"].presence || "Lead"
+    api_version  = credentials["api_version"].presence || "v61.0"
 
     raise StandardError, "Salesforce Instance URL inválida ou ausente" if instance_url.blank?
     raise StandardError, "Salesforce Access Token ausente." if access_token.blank?
@@ -48,10 +49,18 @@ class SalesforceConnector < BaseConnector
     http.use_ssl = (uri.scheme == "https")
     http.read_timeout = 5
 
+    data_payload = if payload.is_a?(Hash) && (payload.key?(:data) || payload.key?("data"))
+                     payload[:data] || payload["data"]
+                   elsif payload.is_a?(Hash)
+                     payload.except(:target_object, "target_object")
+                   else
+                     payload
+                   end
+
     request = Net::HTTP::Post.new(uri.path)
     request["Content-Type"] = "application/json"
     request["Authorization"] = "Bearer #{access_token}"
-    request.body = payload.to_json
+    request.body = data_payload.to_json
 
     response = http.request(request)
 

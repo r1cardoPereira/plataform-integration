@@ -19,7 +19,15 @@ class WebhookAdapterConnector < BaseConnector
     request = Net::HTTP::Post.new(uri.path.presence || "/")
     request["Content-Type"] = "application/json"
     request["Authorization"] = "Bearer #{credentials['token']}" if credentials["token"].present?
-    request.body = payload.to_json
+    data_payload = if payload.is_a?(Hash) && (payload.key?(:data) || payload.key?("data"))
+                     payload[:data] || payload["data"]
+                   elsif payload.is_a?(Hash)
+                     payload.except(:target_object, "target_object")
+                   else
+                     payload
+                   end
+
+    request.body = data_payload.to_json
 
     response = http.request(request)
 
