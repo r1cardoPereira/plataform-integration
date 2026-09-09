@@ -79,6 +79,7 @@ jobs:
           AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
           script: |
             set -e
+            export PATH=$PATH:/usr/local/bin:/snap/bin
             echo "🚀 Conectado à VM AWS Lightsail..."
             cd /var/www/plataform-integration
 
@@ -86,10 +87,6 @@ jobs:
             git pull origin main
 
             echo "🔐 Carregando variáveis de ambiente do AWS Secrets Manager..."
-            if ! command -v aws &> /dev/null || ! command -v jq &> /dev/null; then
-              sudo apt update && sudo apt install -y awscli jq
-            fi
-
             eval $(aws secretsmanager get-secret-value \
               --secret-id "plataform-integration/production" \
               --region ${AWS_REGION:-us-east-1} \
@@ -103,7 +100,7 @@ jobs:
             docker compose pull web worker
 
             echo "🔄 Subindo contêineres com variáveis em memória..."
-            docker compose up -d --remove-orphans
+            docker compose up -d --force-recreate --remove-orphans
 
             echo "🗄️ Executando migrações..."
             docker compose exec -T web bin/rails db:migrate
