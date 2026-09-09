@@ -72,8 +72,8 @@ jobs:
     steps:
       - name: Install packages
         run: |
-          sudo rm -rf /etc/apt/sources.list.d/*
-          sudo apt-get update -o Acquire::Http::No-Cache=true || true
+          sudo rm -f /etc/apt/sources.list.d/*chrome* /etc/apt/sources.list.d/*google*
+          sudo apt-get update --fix-missing || true
           sudo apt-get install --no-install-recommends -y libpq-dev libvips
 
       - name: Checkout code
