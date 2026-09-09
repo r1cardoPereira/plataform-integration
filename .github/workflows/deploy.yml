@@ -99,7 +99,7 @@ jobs:
 
             if [ -n "$SECRETS_JSON" ]; then
               eval $(echo "$SECRETS_JSON" | jq -r 'to_entries | .[] | "export " + .key + "=\"" + .value + "\""')
-              echo "✅ Segredos carregados com sucesso do Secrets Manager!"
+              echo "✅ Segredos carregados em memória com sucesso (Zero-Disk-Secrets)!"
             else
               echo "❌ Falha ao obter segredos do AWS Secrets Manager!"
               exit 1
