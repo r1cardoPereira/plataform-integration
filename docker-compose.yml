@@ -1,7 +1,7 @@
 services:
   # 🚀 Aplicação Web Rails 8 API (Puma)
   web:
-    image: ghcr.io/r1cardoPereira/plataform-integration:latest
+    image: ghcr.io/r1cardopereira/plataform-integration:latest
     container_name: plataform_integration_web
     restart: always
     command: ./bin/rails server -b 0.0.0.0 -p 3000
@@ -30,7 +30,7 @@ services:
 
   # ⚙️ Worker de Background Jobs (Solid Queue)
   worker:
-    image: ghcr.io/r1cardoPereira/plataform-integration:latest
+    image: ghcr.io/r1cardopereira/plataform-integration:latest
     container_name: plataform_integration_worker
     restart: always
     command: ./bin/rails solid_queue:start
