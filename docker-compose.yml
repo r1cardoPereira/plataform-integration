@@ -1,20 +1,17 @@
 services:
   # 🚀 Aplicação Web Rails 8 API (Puma)
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/r1cardoPereira/plataform-integration:latest
     container_name: plataform_integration_web
     restart: always
     command: ./bin/rails server -b 0.0.0.0 -p 3000
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
     environment:
-      RAILS_ENV: ${RAILS_ENV:-production}
+      RAILS_ENV: production
       PORT: 3000
-      DATABASE_URL: ${DATABASE_URL}
-      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
-      AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
-      AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
-      AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
       REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
       RAILS_MAX_THREADS: 5
@@ -33,19 +30,14 @@ services:
 
   # ⚙️ Worker de Background Jobs (Solid Queue)
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/r1cardoPereira/plataform-integration:latest
     container_name: plataform_integration_worker
     restart: always
     command: ./bin/rails solid_queue:start
+    env_file:
+      - .env
     environment:
-      RAILS_ENV: ${RAILS_ENV:-production}
-      DATABASE_URL: ${DATABASE_URL}
-      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
-      AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
-      AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
-      AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
+      RAILS_ENV: production
       REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
       RAILS_MAX_THREADS: 5

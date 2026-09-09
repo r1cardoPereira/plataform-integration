@@ -1,18 +1,57 @@
-name: CD - Deploy to AWS Lightsail
+name: CD - Build GHCR & Deploy to AWS Lightsail
 
 on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
-  deploy:
-    name: Deploy to AWS Lightsail
+  build-and-push:
+    name: Build & Push Docker Image to GHCR
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Deploy Application via SSH
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Metadata (Tags & Labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short,prefix=
+
+      - name: Build and Push Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to AWS Lightsail
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
@@ -21,14 +60,17 @@ jobs:
           port: ${{ secrets.LIGHTSAIL_PORT || '22' }}
           script: |
             set -e
-            echo "🚀 Iniciando deploy na AWS Lightsail..."
+            echo "🚀 Conectado à VM AWS Lightsail..."
             cd /var/www/plataform-integration
 
-            echo "📥 Atualizando código fonte..."
+            echo "📥 Atualizando arquivos do repositório..."
             git pull origin main
 
-            echo "🐳 Reconstruindo contêineres Docker..."
-            docker compose build web worker nginx
+            echo "🔑 Autenticando no GitHub Container Registry..."
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin || true
+
+            echo "🐳 Baixando nova versão da imagem (GHCR)..."
+            docker compose pull web worker
 
             echo "🔄 Reiniciando serviços..."
             docker compose up -d --remove-orphans
@@ -36,7 +78,7 @@ jobs:
             echo "🗄️ Executando migrações do banco de dados..."
             docker compose exec -T web bin/rails db:migrate
 
-            echo "🧹 Limpando cache do Rails..."
-            docker compose exec -T web bin/rails runner "Rails.cache.clear"
+            echo "🧹 Limpando cache..."
+            docker compose exec -T web bin/rails runner "Rails.cache.clear" || true
 
-            echo "✅ Deploy concluído com sucesso!"
+            echo "✅ Deploy finalizado com sucesso!"
