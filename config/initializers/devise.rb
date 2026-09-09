@@ -67,6 +67,14 @@ Devise.setup do |config|
   OmniAuth.config.allowed_request_methods = %i[post get]
   OmniAuth.config.silence_get_warning = true
 
+  # Garante que a URL de callback enviada ao Google/GitHub seja sempre o domínio público da API (ex: https://api.ricardopereira.api.br)
+  OmniAuth.config.full_host = lambda do |env|
+    req = Rack::Request.new(env)
+    scheme = req.ssl? || req.env["HTTP_X_FORWARDED_PROTO"] == "https" ? "https" : "http"
+    host = req.env["HTTP_X_FORWARDED_HOST"]&.split(",")&.first&.strip || req.env["HTTP_HOST"] || "api.ricardopereira.api.br"
+    "#{scheme}://#{host}"
+  end
+
   config.omniauth :google_oauth2,
                   ENV.fetch("GOOGLE_CLIENT_ID", "dummy_google_client_id"),
                   ENV.fetch("GOOGLE_CLIENT_SECRET", "dummy_google_client_secret"),
