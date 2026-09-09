@@ -125,53 +125,76 @@ class Api::V1::IntegrationsController < Api::V1::AdminBaseController
     creds = integration.credentials || {}
     case integration.system_type
     when "salesforce"
-      instance_url = creds["instance_url"].presence || "https://login.salesforce.com"
-      if creds["username"].present? && creds["password"].present?
-        connector = SalesforceConnector.new(integration, {}, nil)
-        if connector.send(:can_refresh?)
-          {
-            success: true,
-            message: "Handshake verificado com sucesso! Canal Salesforce (User/Password SOAP) ativo.",
-            details: { instance_url: instance_url, auth_mode: "User/Password (SOAP Direct)" }
-          }
-        else
-          {
-            success: false,
-            message: "Credenciais do Salesforce incompletas. Informe Usuário e Senha.",
-            details: { instance_url: instance_url }
-          }
-        end
-      elsif creds["access_token"].present? || creds["refresh_token"].present? || creds["client_id"].present?
+      connector = SalesforceConnector.new(integration, {}, nil)
+      if connector.send(:can_refresh?)
+        connector.send(:refresh_access_token!)
+        integration.reload
         {
           success: true,
-          message: "Handshake OAuth 2.0 ativo com sucesso.",
-          details: { instance_url: instance_url, auth_mode: "OAuth2 Connected App" }
+          message: "Autenticação e Handshake Salesforce confirmados via servidor oficial!",
+          details: {
+            instance_url: integration.credentials["instance_url"] || creds["instance_url"],
+            auth_mode: connector.send(:auth_strategy).to_s,
+            access_token_status: "Token de sessão obtido com sucesso"
+          }
         }
       else
         {
-          success: true,
-          message: "Instância Salesforce conectada com sucesso.",
-          details: { instance_url: instance_url, auth_mode: "Pronto" }
+          success: false,
+          message: "Credenciais do Salesforce incompletas. Informe Usuário e Senha (ou Client ID e Secret).",
+          details: { instance_url: creds["instance_url"] || "N/A" }
         }
       end
     when "sap"
-      instance_url = creds["instance_url"].presence || "https://my-sap-instance.com"
-      {
-        success: true,
-        message: "Handshake SAP Gateway (OData/RFC) verificado com sucesso.",
-        details: { instance_url: instance_url, auth_mode: creds["username"].present? ? "Basic Auth" : "OAuth2" }
-      }
+      target_url = creds["base_url"].presence || creds["url"].presence
+      if target_url.present?
+        uri = URI.parse(target_url)
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = (uri.scheme == "https")
+        http.open_timeout = 5
+        http.read_timeout = 5
+        req = Net::HTTP::Get.new(uri.request_uri)
+        resp = http.request(req)
+        {
+          success: resp.code.to_i < 500,
+          message: "Servidor SAP respondeu com HTTP #{resp.code}",
+          details: { target_url: target_url, http_code: resp.code }
+        }
+      else
+        {
+          success: false,
+          message: "URL Base do SAP não configurada.",
+          details: {}
+        }
+      end
     else
-      {
-        success: true,
-        message: "Handshake com o canal de saída #{integration.name} verificado com sucesso.",
-        details: { target: creds["target_url"] || creds["instance_url"] || "Endpoint Ativo" }
-      }
+      target_url = creds["url"].presence || creds["instance_url"].presence
+      if target_url.present?
+        uri = URI.parse(target_url)
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = (uri.scheme == "https")
+        http.open_timeout = 5
+        http.read_timeout = 5
+        req = Net::HTTP::Get.new(uri.request_uri)
+        req["Authorization"] = "Bearer #{creds['token']}" if creds["token"].present?
+        resp = http.request(req)
+        {
+          success: resp.code.to_i < 500,
+          message: "Endpoint Webhook respondeu com HTTP #{resp.code}",
+          details: { target_url: target_url, http_code: resp.code }
+        }
+      else
+        {
+          success: false,
+          message: "URL do Webhook não configurada.",
+          details: {}
+        }
+      end
     end
   rescue StandardError => e
     {
       success: false,
-      message: "Falha ao realizar handshake de comunicação: #{e.message}",
+      message: "Falha na comunicação com servidor externo: #{e.message}",
       details: { error: e.message }
     }
   end
