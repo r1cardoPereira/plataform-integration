@@ -72,8 +72,8 @@ jobs:
     steps:
       - name: Install packages
         run: |
-          sudo rm -f /etc/apt/sources.list.d/google-chrome.list
-          sudo apt-get update -o Acquire::Http::No-Cache=true -o Acquire::BrokenProxy=true
+          sudo rm -rf /etc/apt/sources.list.d/*
+          sudo apt-get update -o Acquire::Http::No-Cache=true || true
           sudo apt-get install --no-install-recommends -y libpq-dev libvips
 
       - name: Checkout code
