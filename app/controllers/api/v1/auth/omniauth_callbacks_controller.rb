@@ -39,12 +39,12 @@ module Api
           target_frontend = if origin_url.present? && origin_url.start_with?("http")
                               begin
                                 uri = URI.parse(origin_url)
-                                port_part = [80, 443].include?(uri.port) ? "" : ":#{uri.port}"
+                                port_part = [ 80, 443 ].include?(uri.port) ? "" : ":#{uri.port}"
                                 "#{uri.scheme}://#{uri.host}#{port_part}"
                               rescue URI::InvalidURIError
                                 nil
                               end
-                            end
+          end
           target_frontend ||= ENV["FRONTEND_URL"].presence || "https://plataform-integration.vercel.app"
 
           redirect_to "#{target_frontend}?token=#{token}&onboarding_required=#{!onboarding_done}", allow_other_host: true
