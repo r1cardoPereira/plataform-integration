@@ -34,23 +34,20 @@ module Api
           response.headers["Authorization"] = "Bearer #{token}"
 
           onboarding_done = @user.onboarding_complete?
-          frontend_url    = ENV["FRONTEND_URL"]
 
-          if frontend_url.present?
-            redirect_to "#{frontend_url}?token=#{token}&onboarding_required=#{!onboarding_done}", allow_other_host: true
-          else
-            render json: {
-              message:             "Autenticação via #{kind} efetuada com sucesso.",
-              token:               token,
-              onboarding_required: !onboarding_done,
-              user:                {
-                id:         @user.id,
-                email:      @user.email,
-                role:       @user.role,
-                avatar_url: @user.avatar_url
-              }
-            }, status: :ok
+          origin_url = request.env["omniauth.origin"]
+          target_frontend = if origin_url.present? && origin_url.start_with?("http")
+                              begin
+                                uri = URI.parse(origin_url)
+                                port_part = [ 80, 443 ].include?(uri.port) ? "" : ":#{uri.port}"
+                                "#{uri.scheme}://#{uri.host}#{port_part}"
+                              rescue URI::InvalidURIError
+                                nil
+                              end
           end
+          target_frontend ||= ENV["FRONTEND_URL"].presence || "https://plataform-integration.vercel.app"
+
+          redirect_to "#{target_frontend}?token=#{token}&onboarding_required=#{!onboarding_done}", allow_other_host: true
         end
       end
     end
