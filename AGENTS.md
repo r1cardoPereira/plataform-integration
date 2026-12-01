@@ -4,7 +4,7 @@ Guia operacional para agentes de IA atuando no repositório **Platform Integrati
 
 ## 1. Visão Geral
 
-API REST **multi-tenant**, **event-driven** e **no-code** em **Ruby 3.3.1** + **Rails 8.1 (`--api`)**.
+API REST **multi-tenant**, **event-driven** e **no-code** em **Ruby 3.3.14** + **Rails 8.1 (`--api`)**.
 
 Fluxo principal:
 1. Recebe eventos externos via `X-API-KEY` (`POST /api/v1/events`) com idempotência por `(project_id, external_id)`.
@@ -22,7 +22,7 @@ Documentação complementar no repositório:
 
 ## 2. Stack Tecnológica
 
-- **Runtime & Web:** Ruby `3.3.1`, Rails `~> 8.1.3` (`--api`), Puma + Thruster.
+- **Runtime & Web:** Ruby `3.3.14`, Rails `~> 8.1.3` (`--api`), Puma + Thruster.
 - **Banco de Dados:** PostgreSQL com `pgcrypto` e `uuid-ossp` (PKs `uuid` em todas as tabelas de domínio; payloads e regras em `jsonb` com índice GIN).
 - **Filas, Cache & Rate Limit:** Solid Queue (DB-backed, sem Redis para filas), Solid Cache, Solid Cable e Redis 7 em produção para cache e `Rack::Attack`.
 - **Autenticação & Autorização:**
@@ -39,7 +39,7 @@ Documentação complementar no repositório:
 
 > Sempre que `rtk` estiver disponível no shell, prefixar comandos com `rtk` (ex.: `rtk git status`, `rtk bundle exec rspec`).
 
-Modos de execução: Ruby `3.3.1` local via `bundle exec` / `bin/*`, **ou** via container Docker (`docker compose exec web ...`) quando Ruby não estiver instalado no host.
+Modos de execução: Ruby `3.3.14` local via `bundle exec` / `bin/*`, **ou** via container Docker (`docker compose exec web ...`) quando Ruby não estiver instalado no host.
 
 ```bash
 # Subir ecossistema completo (API, worker Solid Queue, Redis, Nginx)
@@ -65,9 +65,10 @@ rtk bundle exec rspec spec/jobs/
 # Linter (Rails Omakase)
 rtk bin/rubocop
 
-# Segurança estática e auditoria de gems
+# Segurança estática e auditoria de gems (executar sempre antes de abrir PR)
+bin/audit
 rtk bin/brakeman --no-pager
-rtk bin/bundler-audit
+rtk bin/bundler-audit check --update
 
 # Atualizar especificação OpenAPI/Swagger a partir dos specs Rswag
 rtk bundle exec rake rswag:specs:swaggerize
