@@ -32,5 +32,6 @@
 /config/*.key
 .agents/
 coverage/
+graphify-out/
 /load_test_e2e.rb
 skills-lock.json
