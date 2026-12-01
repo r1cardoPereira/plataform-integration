@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Auditoria pré-PR do backend: Brakeman, bundler-audit (com update de CVEs) e RuboCop.
+# Executa localmente quando Bundler está disponível ou via container Docker dev.
+
+run_in_env() {
+  if command -v bundle >/dev/null 2>&1 && bundle check >/dev/null 2>&1; then
+    "$@"
+  elif docker compose -f docker-compose.dev.yml ps --status running --services 2>/dev/null | grep -qx "web"; then
+    docker compose -f docker-compose.dev.yml exec -T web "$@"
+  else
+    echo "ERRO: Ruby/Bundler local indisponível e serviço Docker 'web' parado." >&2
+    echo "Suba o ambiente com: docker compose -f docker-compose.dev.yml up -d" >&2
+    exit 1
+  fi
+}
+
+echo "==> Brakeman (análise estática)"
+run_in_env bin/brakeman --no-pager --no-exit-on-warn
+
+echo "==> Bundler Audit (CVEs em Gemfile.lock)"
+run_in_env bin/bundler-audit check --update
+
+echo "==> RuboCop (estilo e lint)"
+run_in_env bin/rubocop
