@@ -1,0 +1,76 @@
+# app/services/connectors/<%= file_name %>_connector.rb
+require "net/http"
+require "uri"
+
+module Connectors
+  # Conector para envio de eventos transformados para <%= class_name %>.
+  class <%= class_name %>Connector < BaseConnector
+    connector_key "<%= file_name %>"
+    connector_label "<%= class_name %>"
+    connector_category "generic"
+    connector_description "Conector para entrega de eventos no <%= class_name %>."
+    connector_auth_types [ "api_key" ]
+
+    credential_field :endpoint_url,
+                     label: "Endpoint URL",
+                     type: "url",
+                     required: true,
+                     placeholder: "https://api.example.com/events"
+    credential_field :api_token,
+                     label: "API Token",
+                     type: "password",
+                     required: true,
+                     secret: true
+
+    protected
+
+    # Executa a entrega do payload transformado para <%= class_name %>.
+    #
+    # @return [String] mensagem de confirmação da entrega
+    # @raise [StandardError] em caso de falha de configuração ou erro HTTP
+    def execute_delivery
+      endpoint_url = credentials["endpoint_url"].to_s.strip
+      api_token = credentials["api_token"].to_s.strip
+      raise StandardError, "Endpoint URL ausente." if endpoint_url.blank?
+
+      uri = URI.parse(endpoint_url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = (uri.scheme == "https")
+      http.open_timeout = 5
+      http.read_timeout = 5
+
+      request = Net::HTTP::Post.new(uri.request_uri.presence || "/")
+      request["Content-Type"] = "application/json"
+      request["Authorization"] = "Bearer #{api_token}" if api_token.present?
+      request.body = extracted_data_payload.to_json
+
+      response = http.request(request)
+      unless response.code.to_i.between?(200, 299)
+        raise StandardError, "Erro <%= class_name %> (HTTP #{response.code}): #{response.body.to_s.truncate(200)}"
+      end
+
+      "<%= class_name %> entregue com sucesso (HTTP #{response.code})."
+    end
+
+    # Valida conectividade básica com <%= class_name %>.
+    #
+    # @return [Hash] resultado do handshake
+    def perform_connection_test
+      endpoint_url = credentials["endpoint_url"].to_s.strip
+      return { success: false, message: "Endpoint URL não configurada.", details: {} } if endpoint_url.blank?
+
+      uri = URI.parse(endpoint_url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = (uri.scheme == "https")
+      http.open_timeout = 5
+      http.read_timeout = 5
+
+      response = http.request(Net::HTTP::Get.new(uri.request_uri.presence || "/"))
+      {
+        success: response.code.to_i < 500,
+        message: "<%= class_name %> respondeu com HTTP #{response.code}.",
+        details: { endpoint_url: endpoint_url, http_code: response.code }
+      }
+    end
+  end
+end

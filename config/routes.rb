@@ -55,6 +55,7 @@ Rails.application.routes.draw do
       resources :users,     only: [ :index, :create ]
 
       # --- Painel Admin: Operação do tenant (autenticação via JWT) ---
+      resources :connectors,   only: [ :index ]
       resources :projects,     only: [ :index, :create ]
       resources :integrations, only: [ :index, :create, :update, :destroy ] do
         member do

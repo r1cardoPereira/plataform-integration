@@ -2,7 +2,7 @@ class Integration < ApplicationRecord
   belongs_to :project
   has_many :mappings, dependent: :destroy
 
-  SYSTEM_TYPES = %w[salesforce sap webhook].freeze
+  SYSTEM_TYPES = %w[salesforce sap webhook supabase slack].freeze
   AUTH_TYPES = %w[api_key oauth2].freeze
 
   # Criptografia real via ActiveRecord::Encryption (AES-256-GCM).
@@ -12,7 +12,7 @@ class Integration < ApplicationRecord
   encrypts :oauth_refresh_token
 
   validates :name, presence: true
-  validates :system_type, presence: true, inclusion: { in: SYSTEM_TYPES }
+  validates :system_type, presence: true, inclusion: { in: ->(_) { ConnectorRegistry.keys } }
   validates :auth_type, presence: true, inclusion: { in: AUTH_TYPES }
 
   def oauth2?

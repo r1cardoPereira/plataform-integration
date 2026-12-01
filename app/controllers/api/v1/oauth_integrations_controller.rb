@@ -49,7 +49,8 @@ module Api
         redirect_uri = "#{request.base_url}/api/v1/integrations/oauth/#{provider}/callback"
         success = exchange_code_for_token(integration, provider, code, redirect_uri)
 
-        frontend_url = ENV.fetch("FRONTEND_URL", "http://localhost:3001")
+        frontend_url = ENV["FRONTEND_URL"].presence ||
+                       ((Rails.env.development? || Rails.env.test?) ? "http://localhost:3001" : request.base_url)
         if success
           redirect_to "#{frontend_url}/integrations?status=oauth_success&integration_id=#{integration.id}", allow_other_host: true
         else

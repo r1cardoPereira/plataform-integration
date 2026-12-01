@@ -62,24 +62,8 @@ class ProcessEventJob < ApplicationJob
 
   private
 
-  # Roteia para o conector correto baseado no system_type da Integration
+  # Roteia para o conector correto via ConnectorRegistry baseado no system_type da Integration.
   def dispatch_to_connector(integration, payload, job_log)
-    connector = case integration.system_type
-    when "salesforce"
-                  SalesforceConnector.new(integration, payload, job_log)
-    when "sap"
-                  SapConnector.new(integration, payload, job_log)
-    when "webhook"
-                  build_webhook_dispatcher(integration, payload, job_log)
-    else
-                  raise StandardError, "system_type desconhecido: '#{integration.system_type}'"
-    end
-
-    connector.deliver!
-  end
-
-  # WebhookDispatcher tem interface diferente dos conectores — adapta para o padrão deliver!
-  def build_webhook_dispatcher(integration, payload, job_log)
-    WebhookAdapterConnector.new(integration, payload, job_log)
+    ConnectorRegistry.build(integration, payload, job_log).deliver!
   end
 end

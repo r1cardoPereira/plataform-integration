@@ -2,7 +2,50 @@
 require "net/http"
 require "uri"
 
+# Conector para sistemas SAP ERP via Gateway OData (com handshake X-CSRF-Token)
+# ou via chamada RFC parametrizada.
 class SapConnector < BaseConnector
+  connector_key "sap"
+  connector_label "SAP ERP (OData / RFC)"
+  connector_category "erp"
+  connector_description "Integra eventos com SAP Gateway OData (CSRF handshake + Basic Auth) ou módulos RFC."
+  connector_auth_types %w[api_key oauth2]
+
+  credential_field :connection_type,
+                   label: "Modo de Conexão",
+                   type: "select",
+                   required: true,
+                   default: "odata",
+                   options: [
+                     { value: "odata", label: "SAP Gateway OData (REST + CSRF)" },
+                     { value: "rfc", label: "SAP RFC (Módulo Binário)" }
+                   ]
+  credential_field :base_url,
+                   label: "Base URL (OData)",
+                   type: "url",
+                   required: true,
+                   visible_when: { field: "connection_type", equals: "odata" },
+                   placeholder: "https://sap-gateway.empresa.com/sap/opu/odata/sap"
+  credential_field :service_endpoint,
+                   label: "Service Endpoint (OData)",
+                   type: "text",
+                   required: true,
+                   visible_when: { field: "connection_type", equals: "odata" },
+                   placeholder: "ZEVENT_INGESTION_SRV/EventSet"
+  credential_field :function_module,
+                   label: "Function Module (RFC)",
+                   type: "text",
+                   required: true,
+                   visible_when: { field: "connection_type", equals: "rfc" },
+                   placeholder: "Z_RFC_INGEST_EVENT"
+  credential_field :username,
+                   label: "Usuário SAP",
+                   type: "text"
+  credential_field :password,
+                   label: "Senha SAP",
+                   type: "password",
+                   secret: true
+
   protected
 
   def execute_delivery
@@ -15,6 +58,39 @@ class SapConnector < BaseConnector
       execute_rfc_delivery
     else
       raise StandardError, "Estratégia de conexão SAP não suportada ou ausente: '#{connection_type}'"
+    end
+  end
+
+  # Valida conectividade HTTP com o servidor SAP Gateway ou configuração RFC.
+  #
+  # @return [Hash] resultado do handshake
+  def perform_connection_test
+    target_url = credentials["base_url"].presence || credentials["url"].presence
+    if target_url.present?
+      uri = URI.parse(target_url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = (uri.scheme == "https")
+      http.open_timeout = 5
+      http.read_timeout = 5
+      req = Net::HTTP::Get.new(uri.request_uri)
+      resp = http.request(req)
+      {
+        success: resp.code.to_i < 500,
+        message: "Servidor SAP respondeu com HTTP #{resp.code}",
+        details: { target_url: target_url, http_code: resp.code }
+      }
+    elsif credentials["connection_type"].to_s.downcase == "rfc" && credentials["function_module"].present?
+      {
+        success: true,
+        message: "Configuração RFC validada para módulo #{credentials['function_module']}.",
+        details: { connection_type: "rfc", function_module: credentials["function_module"] }
+      }
+    else
+      {
+        success: false,
+        message: "URL Base do SAP não configurada.",
+        details: {}
+      }
     end
   end
 
@@ -50,15 +126,7 @@ class SapConnector < BaseConnector
     request["X-CSRF-Token"] = csrf_data[:token]
     request["Cookie"] = csrf_data[:cookies]
 
-    data_payload = if payload.is_a?(Hash) && (payload.key?(:data) || payload.key?("data"))
-                     payload[:data] || payload["data"]
-    elsif payload.is_a?(Hash)
-                     payload.except(:target_object, "target_object")
-    else
-                     payload
-    end
-
-    request.body = data_payload.to_json
+    request.body = extracted_data_payload.to_json
 
     response = http.request(request)
 

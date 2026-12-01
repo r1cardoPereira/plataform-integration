@@ -77,5 +77,49 @@ RSpec.describe ProcessEventJob, type: :job do
         expect(event.reload.status).to eq('SUCCESS')
       end
     end
+
+    context 'quando existem mapeamentos ativos para múltiplos conectores do registry' do
+      it 'despacha via ConnectorRegistry para Supabase e Slack e finaliza o evento com SUCCESS' do
+        supabase_integration = Integration.create!(
+          project: project,
+          name: 'Supabase Destino',
+          system_type: 'supabase',
+          credentials: { 'project_url' => 'https://demo.supabase.co', 'api_key' => 'sb_key', 'table' => 'deliveries' }
+        )
+        slack_integration = Integration.create!(
+          project: project,
+          name: 'Slack Destino',
+          system_type: 'slack',
+          credentials: { 'webhook_url' => 'https://hooks.slack.com/services/T1/B1/S1', 'channel_label' => '#ops' }
+        )
+
+        Mapping.create!(
+          integration: supabase_integration,
+          name: 'Delivery -> Supabase',
+          event_type: 'delivery_completed',
+          rules: {
+            'target_object' => 'deliveries',
+            'fields' => [ { 'source' => 'order_id', 'target' => 'order_id' } ]
+          }
+        )
+        Mapping.create!(
+          integration: slack_integration,
+          name: 'Delivery -> Slack',
+          event_type: 'delivery_completed',
+          rules: {
+            'target_object' => '#ops',
+            'fields' => [ { 'source' => 'order_id', 'target' => 'order_id' } ]
+          }
+        )
+
+        stub_request(:post, 'https://demo.supabase.co/rest/v1/deliveries').to_return(status: 201, body: '[]')
+        stub_request(:post, 'https://hooks.slack.com/services/T1/B1/S1').to_return(status: 200, body: 'ok')
+
+        ProcessEventJob.perform_now(event.id)
+
+        expect(event.reload.status).to eq('SUCCESS')
+        expect(event.jobs.where(status: 'success').count).to eq(2)
+      end
+    end
   end
 end
