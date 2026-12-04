@@ -38,7 +38,7 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2" # Mantido em 1.x — projeto não usa processamento de imagens. v2.0+ exige libvips nativa.
+gem "image_processing", "~> 2.0", ">= 2.0.3" # libvips já instalada no Dockerfile e no CI.
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 gem "rack-cors"

@@ -1,39 +1,37 @@
 # Contribuindo com o Platform Integration
 
-Obrigado pelo interesse em contribuir! Este repositório usa um **Connector SDK declarativo** para facilitar a adição de novos destinos de integração com o mínimo de código repetitivo.
+Obrigado pelo interesse em contribuir! Este repositório usa um **Connector SDK declarativo** (`BaseConnector` + `ConnectorRegistry`) para adicionar novos destinos de integração com mínimo acoplamento e zero hardcode no frontend.
 
 ---
 
 ## Setup Local em 1 Comando
 
-Pré-requisitos: Docker e Docker Compose.
+Pré-requisitos: **Docker** e **Docker Compose**.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --build
 docker compose -f docker-compose.dev.yml exec web bin/rails db:prepare db:seed
 ```
 
-A API estará disponível em `http://localhost:3000` (Swagger UI em `http://localhost:3000/api-docs`).
-
-Conta demo criada pelo seed:
-- Email: `dev@hub.dev`
-- Senha: `password123`
+- API local: `http://localhost:3000`
+- Swagger UI: `http://localhost:3000/api-docs`
+- Conta demo (`development`): `dev@hub.dev` / `password123`
 
 ---
 
 ## Criando um Novo Conector em 5 Minutos
 
-1. Gere o scaffold do conector e do seu spec RSpec:
+1. Gere o scaffold do conector e do spec RSpec:
 
 ```bash
 docker compose -f docker-compose.dev.yml exec web bin/rails generate connector discord
 ```
 
-Isso cria:
+Arquivos criados:
 - `app/services/connectors/discord_connector.rb`
 - `spec/services/connectors/discord_connector_spec.rb`
 
-2. Declare metadados e campos de credenciais em `Connectors::DiscordConnector`:
+2. Declare metadados, campos secretos (`secret: true`) e regras condicionais (`visible_when`) em `Connectors::DiscordConnector`:
 
 ```ruby
 module Connectors
@@ -44,6 +42,10 @@ module Connectors
     connector_description "Envia alertas formatados para canais Discord."
 
     credential_field :webhook_url, label: "Webhook URL", type: "url", required: true, secret: true
+    credential_field :mode, label: "Modo de Envio", type: "select", default: "embed",
+                     options: [ { value: "embed", label: "Embed Estruturado" }, { value: "text", label: "Texto Simples" } ]
+    credential_field :username, label: "Nome do Bot", type: "text",
+                     visible_when: { field: "mode", equals: "embed" }
 
     protected
 
@@ -59,28 +61,40 @@ end
 ```
 
 3. O `ConnectorRegistry` descobre automaticamente `app/services/connectors/*_connector.rb`:
-   - `Integration` passa a aceitar `"discord"` sem editar o model.
-   - `ProcessEventJob` roteia para `Connectors::DiscordConnector` automaticamente.
-   - `GET /api/v1/connectors` expõe o schema para o frontend renderizar o formulário dinamicamente.
-   - Campos com `secret: true` são mascarados automaticamente nas respostas da API.
+   - `Integration` aceita a nova chave sem editar o model.
+   - `ProcessEventJob` roteia o despacho automaticamente.
+   - `GET /api/v1/connectors` expõe o schema (incluindo `visible_when`) para o frontend gerar o formulário.
+   - Campos com `secret: true` são mascarados (`"••••••••"`) na API e preservados em `PATCH`.
 
 ---
 
-## Checklist Antes de Abrir PR
+## Auditoria & Checklist Obrigatório Antes do PR
+
+Execute a auditoria rápida pré-PR e a suíte RSpec antes de enviar sua branch:
 
 ```bash
-# 1. Suíte de testes RSpec
+# 1. Auditoria de segurança + lint (Brakeman + bundler-audit check --update + RuboCop)
+./bin/audit
+
+# 2. Suíte de testes RSpec
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
-# 2. Linter Rails Omakase
-docker compose -f docker-compose.dev.yml exec -T web bin/rubocop
-
-# 3. Análise estática de segurança
-docker compose -f docker-compose.dev.yml exec -T web bin/brakeman --no-pager
-
-# 4. Atualizar OpenAPI se alterou endpoints/schemas
+# 3. Atualizar OpenAPI/Swagger caso tenha alterado rotas ou schemas
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rake rswag:specs:swaggerize
 ```
 
-- Mantenha PRs focados (idealmente abaixo de 400 linhas alteradas).
-- Toda regra de negócio ou novo conector deve vir acompanhado de testes unitários com WebMock (sem chamadas externas reais na suíte).
+*(Dica)* Instale o hook local para rodar `./bin/audit` automaticamente antes de todo `git push`:
+
+```bash
+cat <<'EOF' > .git/hooks/pre-push
+#!/usr/bin/env bash
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/bin/audit"
+EOF
+chmod +x .git/hooks/pre-push
+```
+
+### Padrões de PR
+- Mantenha PRs focados (idealmente até 400 linhas alteradas e 10 arquivos).
+- Toda regra de negócio ou novo conector deve incluir testes unitários com WebMock (sem chamadas externas reais).
+- Nunca commite arquivos `.env`, chaves privadas ou segredos reais.
