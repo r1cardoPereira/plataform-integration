@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Auditoria pré-PR do backend: Brakeman, bundler-audit (com update de CVEs) e RuboCop.
+# Auditoria pré-PR do backend: Brakeman, bundler-audit (tenta atualizar CVEs e faz fallback offline) e RuboCop.
 # Executa localmente quando Bundler está disponível ou via container Docker dev.
 
 run_in_env() {
@@ -17,10 +17,11 @@ run_in_env() {
 }
 
 echo "==> Brakeman (análise estática)"
-run_in_env bin/brakeman --no-pager --no-exit-on-warn
+run_in_env bundle exec brakeman --no-pager --no-exit-on-warn
 
 echo "==> Bundler Audit (CVEs em Gemfile.lock)"
-run_in_env bin/bundler-audit check --update
+run_in_env timeout 10 bin/bundler-audit update >/dev/null 2>&1 || echo "Aviso: não foi possível atualizar ruby-advisory-db (usando base local)."
+run_in_env bin/bundler-audit check
 
 echo "==> RuboCop (estilo e lint)"
 run_in_env bin/rubocop
