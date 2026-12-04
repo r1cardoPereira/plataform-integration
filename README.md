@@ -196,6 +196,7 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 | `CORS_ORIGINS` | Sim | Origens autorizadas separadas por vírgula (em produção, `localhost` é bloqueado por padrão). |
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login Google. |
 | `GITHUB_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login GitHub. |
+| `DATA_RETENTION_DAYS` | Não | Dias de retenção para `DataRetentionJob` limpar eventos `SUCCESS`/`FAILED` antigos (padrão `30`; `0` desativa). |
 | `ALLOW_DEMO_SEED` / `API_BASE_URL` / `DEMO_SEED_PASSWORD` | Não | Permite rodar `db:seed` controlado em ambientes de demonstração pública. |
 
 ---
@@ -215,7 +216,7 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 # Auditoria pré-PR (Brakeman + bundler-audit com atualização de CVEs + RuboCop)
 ./bin/audit
 
-# Suíte RSpec completa (154 specs)
+# Suíte RSpec completa (169 specs)
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
 # Atualizar OpenAPI/Swagger a partir dos specs Rswag

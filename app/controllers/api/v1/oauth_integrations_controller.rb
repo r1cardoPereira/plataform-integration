@@ -7,7 +7,9 @@ module Api
   module V1
     class OauthIntegrationsController < Api::V1::AdminBaseController
       skip_before_action :authenticate_user_jwt!, only: [ :callback ]
+      skip_before_action :require_onboarding_complete!, only: [ :callback ]
       before_action :set_integration, only: [ :authorize_url ]
+      rescue_from ActiveRecord::RecordNotFound, with: :render_integration_not_found
 
       # GET /api/v1/integrations/:id/oauth/authorize
       def authorize_url
@@ -61,7 +63,14 @@ module Api
       private
 
       def set_integration
-        @integration = Integration.find(params[:id])
+        @integration = Integration
+          .joins(:project)
+          .where(projects: { customer_id: current_customer.id })
+          .find(params[:id])
+      end
+
+      def render_integration_not_found
+        render json: { error: "Integração não encontrada." }, status: :not_found
       end
 
       def exchange_code_for_token(integration, provider, code, redirect_uri)

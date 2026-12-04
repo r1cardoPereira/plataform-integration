@@ -90,7 +90,7 @@ graph TD
     subgraph CI_Stage ["Integração Contínua (.github/workflows/ci.yml)"]
         CI --> Scan["scan_ruby: Brakeman + Bundler Audit"]
         CI --> Lint["lint: RuboCop Rails Omakase"]
-        CI --> Test["test: RSpec (154 specs + Postgres)"]
+        CI --> Test["test: RSpec (169 specs + Postgres)"]
     end
 
     Scan & Lint & Test -->|Sucesso na main| CD["GitHub Actions: CD (.github/workflows/deploy.yml)"]

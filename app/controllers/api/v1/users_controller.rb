@@ -27,8 +27,8 @@ class Api::V1::UsersController < Api::V1::AdminBaseController
   # Cria um novo usuário vinculado ao customer_id informado no payload.
   def create
     result = UserProvisioner.call(
-      customer_id: user_params[:customer_id],
-      user_params:  user_params
+      customer_id: params.dig(:user, :customer_id),
+      user_params: user_params
     )
 
     if result.success?
@@ -49,6 +49,6 @@ class Api::V1::UsersController < Api::V1::AdminBaseController
   private
 
   def user_params
-    params.require(:user).permit(:email, :password, :role, :customer_id)
+    params.require(:user).permit(:email, :password)
   end
 end
