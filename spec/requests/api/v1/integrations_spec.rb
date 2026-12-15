@@ -14,13 +14,13 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
       security [ UserJwtAuth: [] ]
       produces "application/json"
 
-      response "200", "Lista de integrações retornada (sem expor credenciais)" do
+      response "200", "Lista de integrações retornada com segredos mascarados" do
         schema type: :array, items: {
           type: :object,
           properties: {
             id:          { type: :string, format: :uuid },
             name:        { type: :string },
-            system_type: { type: :string, enum: %w[webhook salesforce sap] },
+            system_type: { type: :string, enum: %w[webhook supabase slack salesforce sap] },
             active:      { type: :boolean },
             created_at:  { type: :string, format: "date-time" }
           }
@@ -35,7 +35,7 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
 
         let(:Authorization) { "Bearer #{jwt}" }
 
-        it "retorna integrações do tenant sem expor credenciais e sem incluir as de outros tenants" do |example|
+        it "retorna integrações do tenant mascarando segredos e isolando outros tenants" do |example|
           outro = Customer.create!(name: "Outra Corp", slug: "outra-corp")
           outro_project = Project.create!(name: "Projeto Alheio", customer: outro)
           Integration.create!(project: outro_project, name: "Integração Alheia",
@@ -48,6 +48,8 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
           expect(body.size).to eq(1)
           expect(body.first.keys).to include("credentials")
           expect(body.first.keys).not_to include("credentials_ciphertext")
+          expect(body.first.dig("credentials", "url")).to eq("https://hook.example.com")
+          expect(body.first.dig("credentials", "token")).to eq(BaseConnector::MASK_PLACEHOLDER)
           expect(body.map { |i| i["name"] }).not_to include("Integração Alheia")
         end
       end
@@ -75,9 +77,9 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
             type: :object,
             properties: {
               project_id:  { type: :string, format: :uuid, description: "Deve pertencer ao tenant autenticado" },
-              name:        { type: :string, example: "SAP OData Hub" },
-              system_type: { type: :string, enum: %w[webhook salesforce sap], example: "sap" },
-              credentials: { type: :object, example: { url: "https://sap.example.com", user: "sap_user", password: "secret" } }
+              name:        { type: :string, example: "Supabase Events" },
+              system_type: { type: :string, enum: %w[webhook supabase slack salesforce sap], example: "supabase" },
+              credentials: { type: :object, example: { project_url: "https://demo.supabase.co", api_key: "secret", table: "events" } }
             },
             required: %w[project_id name system_type credentials]
           }
@@ -95,18 +97,20 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
         let(:integration_params) do
           {
             integration: {
-              project_id: project.id, name: "SAP OData Hub", system_type: "sap",
-              credentials: { "url" => "https://sap.example.com", "user" => "sap_user", "password" => "secret" }
+              project_id: project.id, name: "Supabase Events", system_type: "supabase",
+              credentials: { "project_url" => "https://demo.supabase.co", "api_key" => "secret_key", "table" => "events" }
             }
           }
         end
 
-        it "cria a integração e retorna 201 Created" do |example|
+        it "cria a integração com segredos mascarados na resposta e retorna 201 Created" do |example|
           expect { submit_request(example.metadata) }.to change(Integration, :count).by(1)
           expect(response).to have_http_status(:created)
           body = JSON.parse(response.body)
-          expect(body["name"]).to eq("SAP OData Hub")
-          expect(body["system_type"]).to eq("sap")
+          expect(body["name"]).to eq("Supabase Events")
+          expect(body["system_type"]).to eq("supabase")
+          expect(body.dig("credentials", "api_key")).to eq(BaseConnector::MASK_PLACEHOLDER)
+          expect(body.dig("credentials", "table")).to eq("events")
         end
       end
 
@@ -153,6 +157,53 @@ RSpec.describe "API de Integrações (Portal Admin)", type: :request do
           expect(response).to have_http_status(:unauthorized)
         end
       end
+    end
+  end
+
+  describe "PATCH /api/v1/integrations/:id e POST /api/v1/integrations/:id/test" do
+    let!(:slack_integration) do
+      Integration.create!(
+        project: project,
+        name: "Slack Ops",
+        system_type: "slack",
+        credentials: {
+          "webhook_url" => "https://hooks.slack.com/services/T1/B2/SECRET",
+          "channel_label" => "#ops"
+        }
+      )
+    end
+
+    it "preserva segredos mascarados ao atualizar outros campos" do
+      patch "/api/v1/integrations/#{slack_integration.id}",
+            headers: { "Authorization" => "Bearer #{jwt}" },
+            params: {
+              integration: {
+                name: "Slack Engenharia",
+                credentials: {
+                  "webhook_url" => BaseConnector::MASK_PLACEHOLDER,
+                  "channel_label" => "#eng-alerts"
+                }
+              }
+            }
+
+      expect(response).to have_http_status(:ok)
+      slack_integration.reload
+      expect(slack_integration.name).to eq("Slack Engenharia")
+      expect(slack_integration.credentials["webhook_url"]).to eq("https://hooks.slack.com/services/T1/B2/SECRET")
+      expect(slack_integration.credentials["channel_label"]).to eq("#eng-alerts")
+    end
+
+    it "delega o teste de conexão ao conector correspondente" do
+      stub_request(:post, "https://hooks.slack.com/services/T1/B2/SECRET")
+        .to_return(status: 200, body: "ok")
+
+      post "/api/v1/integrations/#{slack_integration.id}/test",
+           headers: { "Authorization" => "Bearer #{jwt}" }
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["success"]).to be true
+      expect(body["system_type"]).to eq("slack")
     end
   end
 end

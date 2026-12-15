@@ -3,7 +3,7 @@ source "https://rubygems.org"
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem "rails", "~> 8.1.4"
 # Use postgresql as the database for Active Record
-gem "pg", "~> 1.1"
+gem "pg", "~> 1.7"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
@@ -38,7 +38,7 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2" # Mantido em 1.x — projeto não usa processamento de imagens. v2.0+ exige libvips nativa.
+gem "image_processing", "~> 2.3" # libvips já instalada no Dockerfile e no CI.
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 gem "rack-cors"
@@ -54,7 +54,7 @@ group :development, :test do
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
 
   # Framework de testes focado em comportamento e suporte ao Rswag
-  gem "rspec-rails", "~> 7.0" # Versão estável com suporte ao Rails 8
+  gem "rspec-rails", "~> 8.1" # Versão estável com suporte ao Rails 8
   gem "rswag-specs"
   gem "webmock"
   gem "simplecov", require: false

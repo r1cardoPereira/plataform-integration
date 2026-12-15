@@ -9,6 +9,7 @@
 
 # Ignore all environment files.
 /.env*
+!/.env.example
 
 # Ignore all logfiles and tempfiles.
 /log/*
@@ -32,5 +33,6 @@
 /config/*.key
 .agents/
 coverage/
+graphify-out/
 /load_test_e2e.rb
 skills-lock.json
