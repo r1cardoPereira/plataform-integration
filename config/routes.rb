@@ -67,6 +67,11 @@ Rails.application.routes.draw do
       # --- Observabilidade ---
       resources :jobs,       only: [ :index, :show ]
       resources :audit_logs, only: [ :index ]
+
+      # --- MCP Server & Tokens de Agentes IA ---
+      resources :agent_tokens, only: [ :index, :create, :destroy ]
+      post "mcp", to: "mcp#create"
+      get  "mcp", to: "mcp#show"
     end
   end
 end
