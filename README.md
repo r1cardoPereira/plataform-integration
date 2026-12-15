@@ -2,6 +2,7 @@
 
 > Hub de integração multi-tenant, event-driven e 100% self-hosted construído em **Ruby 3.3.14 + Rails 8.1 (`--api`) + PostgreSQL 16 (JSONB) + Solid Queue + Redis**. Receba eventos uma única vez, transforme payloads sem redeploy e entregue em múltiplos destinos com criptografia **AES-256-GCM**, auditoria transacional e **Connector SDK declarativo em 1 arquivo**.
 
+[![CI](https://github.com/r1cardoPereira/plataform-integration/actions/workflows/ci.yml/badge.svg)](https://github.com/r1cardoPereira/plataform-integration/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Ruby](https://img.shields.io/badge/Ruby-3.3.14-CC342D?logo=ruby&logoColor=white)](.ruby-version)
 [![Rails](https://img.shields.io/badge/Rails-8.1.4.1-D30001?logo=rubyonrails&logoColor=white)](Gemfile.lock)
@@ -14,6 +15,8 @@
 ---
 
 ## Visão Visual do Ecossistema
+
+![Demo ao vivo da plataforma — ingestão 202/409, conectores dinâmicos e MCP Server](docs/screenshots/demo-tour.gif)
 
 ### Control Plane & Catálogo de Conectores
 ![Platform Integration — Tela Inicial e Catálogo](docs/screenshots/01-home-catalog.png)
@@ -369,13 +372,18 @@ Na primeira subida, o serviço `web` executa `./bin/rails db:prepare` automatica
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login Google. |
 | `GITHUB_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login GitHub. |
 | `DATA_RETENTION_DAYS` | Não | Dias de retenção para `DataRetentionJob` limpar eventos `SUCCESS`/`FAILED` antigos (padrão `30`; `0` desativa). |
+| `METRICS_AUTH_TOKEN` | Não | Bearer token para proteger `/metrics` (sem ele em produção, apenas IPs loopback/privados são permitidos). |
+| `ALLOW_PRIVATE_NETWORK_CONNECTORS` | Não | Mantido `false` em produção; defina `true` apenas se conectores precisarem acessar rede privada interna. |
 | `ALLOW_DEMO_SEED` / `API_BASE_URL` / `DEMO_SEED_PASSWORD` | Não | Permite rodar `db:seed` controlado em ambientes de demonstração pública. |
 
 ---
 
-## Segurança Multi-Tenant
+## Segurança Multi-Tenant, Confiabilidade & Observabilidade
 
 - **Criptografia em repouso:** `ActiveRecord::Encryption` (AES-256-GCM) nas credenciais e tokens OAuth2 das integrações.
+- **SSRF Guard (`OutboundUrlGuard`):** valida esquema HTTP(S) em todos os ambientes e bloqueia em produção endpoints locais, metadata de nuvem (`169.254.169.254`, `metadata.google.internal`), faixas IPv4/IPv6 privadas e DNS rebinding antes de qualquer requisição dos conectores ou webhooks de DLQ.
+- **Retry exponencial & DLQ por conector:** integrações aceitam `max_retries` (`0..10`), `retry_backoff_seconds` (`1..3600`) e `dlq_webhook_url`; ao esgotar tentativas, o evento transiciona para `DEAD_LETTER` com trilha no `AuditLog` e notificação opcional de DLQ.
+- **Observabilidade Prometheus (`GET /metrics`):** exporta formato `0.0.4` (`platform_up`, `platform_events_total`, `platform_integrations_total`, `platform_http_requests_total`, `platform_active_job_executions_total` e durações), protegido por `METRICS_AUTH_TOKEN` ou allowlist de rede privada em produção.
 - **Mascaramento de segredos:** campos declarados com `secret: true` retornam `"••••••••"` na API HTTP e são preservados em `PATCH` quando o usuário não envia novo valor.
 - **Tokens MCP (`AgentToken`):** prefixo `pi_mcp_` persistido apenas em resumo **SHA-256** (`ActiveSupport::SecurityUtils.secure_compare`), escopos mínimos (`events:read`, `events:retry`, `connectors:read`, `connectors:test`), expiração opcional e revogação imediata.
 - **Rate Limiting & Bloqueios:** `Rack::Attack` apoiado em Redis limita tentativas de login por IP/e-mail, ingestão (`200/min`) e chamadas MCP (`mcp/ip`, `60/min`), além de bloquear `/api/v1/mock_receiver` em produção.
@@ -392,7 +400,7 @@ Na primeira subida, o serviço `web` executa `./bin/rails db:prepare` automatica
 # Smoke test clean-room self-hosted (Postgres 16 vazio + Redis + Web + Worker + Nginx + HMAC)
 ./bin/smoke_self_hosted
 
-# Suíte RSpec completa (179 specs · 89,21% cobertura)
+# Suíte RSpec completa (193+ specs · ~90% cobertura)
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
 # Atualizar OpenAPI/Swagger a partir dos specs Rswag
