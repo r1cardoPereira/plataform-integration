@@ -69,6 +69,7 @@ paths:
                         type: string
                         enum:
                         - regular
+                        - admin_customer
                         - master_admin
         '401':
           description: Credenciais inválidas ou não autorizadas
@@ -106,6 +107,41 @@ paths:
       responses:
         '200':
           description: Logout concluído com sucesso e token revogado
+  "/api/v1/connectors":
+    get:
+      summary: Lista os conectores registrados e seus schemas de credenciais
+      tags:
+      - Painel Admin — Conectores
+      security:
+      - UserJwtAuth: []
+      responses:
+        '200':
+          description: Catálogo de conectores retornado
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key:
+                      type: string
+                    label:
+                      type: string
+                    description:
+                      type: string
+                    category:
+                      type: string
+                    auth_types:
+                      type: array
+                      items:
+                        type: string
+                    credential_fields:
+                      type: array
+                      items:
+                        type: object
+        '401':
+          description: Não autenticado
   "/api/v1/customers":
     get:
       summary: Lista todos os clientes da plataforma (apenas Master Admin)
@@ -251,7 +287,7 @@ paths:
       - UserJwtAuth: []
       responses:
         '200':
-          description: Lista de integrações retornada (sem expor credenciais)
+          description: Lista de integrações retornada com segredos mascarados
           content:
             application/json:
               schema:
@@ -268,6 +304,8 @@ paths:
                       type: string
                       enum:
                       - webhook
+                      - supabase
+                      - slack
                       - salesforce
                       - sap
                     active:
@@ -320,20 +358,22 @@ paths:
                       description: Deve pertencer ao tenant autenticado
                     name:
                       type: string
-                      example: SAP OData Hub
+                      example: Supabase Events
                     system_type:
                       type: string
                       enum:
                       - webhook
+                      - supabase
+                      - slack
                       - salesforce
                       - sap
-                      example: sap
+                      example: supabase
                     credentials:
                       type: object
                       example:
-                        url: https://sap.example.com
-                        user: sap_user
-                        password: secret
+                        project_url: https://demo.supabase.co
+                        api_key: secret
+                        table: events
                   required:
                   - project_id
                   - name

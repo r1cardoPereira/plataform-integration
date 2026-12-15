@@ -1,0 +1,81 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: event_integration_platform_development
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pg_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: plataform-integration-dev:latest
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_web
+    command: bash -c "rm -f tmp/pids/server.pid && ./bin/rails db:prepare && ./bin/rails server -b 0.0.0.0 -p 3000"
+    volumes:
+      - .:/rails
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:password@db:5432/event_integration_platform_development
+      DATABASE_URL_TEST: postgresql://postgres:password@db:5432/plataform_intagration_test
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3001
+      FRONTEND_URL: http://localhost:3001
+      SECRET_KEY_BASE: dev_only_secret_key_base_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      AR_ENCRYPTION_PRIMARY_KEY: dev_primary_encryption_key_32chr
+      AR_ENCRYPTION_DETERMINISTIC_KEY: dev_deterministic_key_32chars_01
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: dev_key_derivation_salt_32chars_
+      DEVISE_JWT_SECRET_KEY: dev_only_jwt_secret_key_0123456789abcdef0123456789abcdef
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    image: plataform-integration-dev:latest
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_worker
+    command: ./bin/rails solid_queue:start
+    volumes:
+      - .:/rails
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:password@db:5432/event_integration_platform_development
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY_BASE: dev_only_secret_key_base_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      AR_ENCRYPTION_PRIMARY_KEY: dev_primary_encryption_key_32chr
+      AR_ENCRYPTION_DETERMINISTIC_KEY: dev_deterministic_key_32chars_01
+      AR_ENCRYPTION_KEY_DERIVATION_SALT: dev_key_derivation_salt_32chars_
+      DEVISE_JWT_SECRET_KEY: dev_only_jwt_secret_key_0123456789abcdef0123456789abcdef
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pg_dev_data:

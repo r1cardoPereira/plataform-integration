@@ -11,6 +11,11 @@ production:
     class: PendingEventProcessorJob
     schedule: "every minute"
 
+  # Tarefa 3: Retenção automática de eventos, jobs e logs antigos (DATA_RETENTION_DAYS, padrão 30d)
+  prune_old_events:
+    class: DataRetentionJob
+    schedule: every day at 3am
+
 development:
   process_pending_events:
     class: PendingEventProcessorJob

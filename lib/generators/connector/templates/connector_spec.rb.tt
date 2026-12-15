@@ -1,0 +1,43 @@
+# spec/services/connectors/<%= file_name %>_connector_spec.rb
+require "rails_helper"
+
+RSpec.describe Connectors::<%= class_name %>Connector, type: :service do
+  let(:customer) { Customer.create!(name: "Tenant <%= class_name %>", slug: "tenant-<%= file_name.dasherize %>") }
+  let(:project)  { Project.create!(name: "Projeto <%= class_name %>", customer: customer) }
+  let(:integration) do
+    Integration.create!(
+      project: project,
+      name: "<%= class_name %> Demo",
+      system_type: "<%= file_name %>",
+      credentials: {
+        "endpoint_url" => "https://api.example.com/events",
+        "api_token" => "secret_token"
+      }
+    )
+  end
+  let(:event)   { Event.create!(project: project, external_id: "evt_<%= file_name %>_1", event_type: "test", payload: { ok: true }) }
+  let(:job_log) { event.jobs.create!(status: "pending") }
+  let(:payload) { { order_id: 42 } }
+
+  subject(:connector) { described_class.new(integration, payload, job_log) }
+
+  describe "#deliver!" do
+    it "envia o payload e marca o job como success quando HTTP 200" do
+      stub_request(:post, "https://api.example.com/events").to_return(status: 200, body: "{}")
+
+      result = connector.deliver!
+
+      expect(result).to be true
+      expect(job_log.reload.status).to eq("success")
+    end
+
+    it "marca o job como failed quando o destino retorna erro 500" do
+      stub_request(:post, "https://api.example.com/events").to_return(status: 500, body: "Internal Error")
+
+      result = connector.deliver!
+
+      expect(result).to be false
+      expect(job_log.reload.status).to eq("failed")
+    end
+  end
+end

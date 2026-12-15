@@ -6,8 +6,9 @@ Rails.application.routes.draw do
   mount Rswag::Api::Engine => "/api-docs"
 
   root to: "rails/health#show"
-  get "up"     => "rails/health#show", as: :rails_health_check
-  get "health" => "rails/health#show"
+  get "up"      => "rails/health#show", as: :rails_health_check
+  get "health"  => "rails/health#show"
+  get "metrics" => "metrics#show"
 
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
@@ -55,6 +56,7 @@ Rails.application.routes.draw do
       resources :users,     only: [ :index, :create ]
 
       # --- Painel Admin: Operação do tenant (autenticação via JWT) ---
+      resources :connectors,   only: [ :index ]
       resources :projects,     only: [ :index, :create ]
       resources :integrations, only: [ :index, :create, :update, :destroy ] do
         member do
@@ -66,6 +68,11 @@ Rails.application.routes.draw do
       # --- Observabilidade ---
       resources :jobs,       only: [ :index, :show ]
       resources :audit_logs, only: [ :index ]
+
+      # --- MCP Server & Tokens de Agentes IA ---
+      resources :agent_tokens, only: [ :index, :create, :destroy ]
+      post "mcp", to: "mcp#create"
+      get  "mcp", to: "mcp#show"
     end
   end
 end

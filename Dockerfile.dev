@@ -1,5 +1,5 @@
 # Dockerfile.dev
-FROM docker.io/library/ruby:3.3.1-slim
+FROM docker.io/library/ruby:3.3.14-slim
 
 # Altera os mirrors do Debian para a CDN global da Fastly (altamente estável e rápida)
 RUN sed -i 's/deb.debian.org/cdn-fastly.deb.debian.org/g' /etc/apt/sources.list.d/debian.sources || true

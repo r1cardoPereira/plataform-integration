@@ -35,9 +35,10 @@ class Rack::Attack
   end
 
   ### Throttle: Limite Geral por IP ###
-  # Permite até 100 requisições por minuto por IP para rotas gerais da API
+  # Permite até 100 requisições por minuto por IP para rotas gerais da API (exclui ingestão, que tem limite próprio de 200/min)
   throttle("req/ip", limit: 100, period: 1.minute) do |req|
-    req.ip if req.path.start_with?("/api/") && !HEALTH_PATHS.include?(req.path)
+    ingestion_post = (req.path == "/api/v1/events" && req.post?)
+    req.ip if req.path.start_with?("/api/") && !HEALTH_PATHS.include?(req.path) && !ingestion_post
   end
 
   ### Throttle: Tentativas de Login — por IP ###
@@ -67,6 +68,11 @@ class Rack::Attack
     if req.path.start_with?("/api/v1/events") && req.post?
       req.ip
     end
+  end
+
+  ### Throttle: MCP Server (Streamable HTTP) ###
+  throttle("mcp/ip", limit: 60, period: 1.minute) do |req|
+    req.ip if req.path == "/api/v1/mcp"
   end
 
   ### Customização da Resposta de Bloqueio (429 Too Many Requests) ###
