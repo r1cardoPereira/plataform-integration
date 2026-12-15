@@ -100,3 +100,13 @@ jobs:
           bundle exec rails db:prepare
           bundle exec rspec
 
+  self_hosted_smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run clean-room self-hosted Docker Compose smoke test
+        run: ./bin/smoke_self_hosted
+

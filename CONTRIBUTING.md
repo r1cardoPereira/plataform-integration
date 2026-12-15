@@ -76,7 +76,10 @@ Execute a auditoria rápida pré-PR e a suíte RSpec antes de enviar sua branch:
 # 1. Auditoria de segurança + lint (Brakeman + bundler-audit check --update + RuboCop)
 ./bin/audit
 
-# 2. Suíte de testes RSpec
+# 2. Smoke test clean-room self-hosted (valida docker-compose.yml com Postgres 16 vazio, sem internet/serviços externos)
+./bin/smoke_self_hosted
+
+# 3. Suíte de testes RSpec
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
 # 3. Atualizar OpenAPI/Swagger caso tenha alterado rotas ou schemas

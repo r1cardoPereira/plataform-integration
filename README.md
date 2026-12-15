@@ -216,6 +216,9 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 # Auditoria pré-PR (Brakeman + bundler-audit com atualização de CVEs + RuboCop)
 ./bin/audit
 
+# Smoke test clean-room self-hosted (Postgres 16 vazio + Redis + Web + Worker + Nginx + HMAC)
+./bin/smoke_self_hosted
+
 # Suíte RSpec completa (169 specs)
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
