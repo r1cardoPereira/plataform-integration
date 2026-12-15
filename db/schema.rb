@@ -10,28 +10,11 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_123000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
   enable_extension "uuid-ossp"
-
-  create_table "public.agent_tokens", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.datetime "created_at", null: false
-    t.uuid "customer_id", null: false
-    t.datetime "expires_at"
-    t.datetime "last_used_at"
-    t.string "name", null: false
-    t.datetime "revoked_at"
-    t.jsonb "scopes", default: [], null: false
-    t.string "token_digest", null: false
-    t.string "token_prefix", null: false
-    t.datetime "updated_at", null: false
-    t.uuid "user_id"
-    t.index ["customer_id"], name: "index_agent_tokens_on_customer_id"
-    t.index ["token_digest"], name: "index_agent_tokens_on_token_digest", unique: true
-    t.index ["user_id"], name: "index_agent_tokens_on_user_id"
-  end
 
   create_table "agent_tokens", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "customer_id", null: false
@@ -88,6 +71,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_123000) do
     t.uuid "project_id", null: false
     t.string "status", default: "PENDING", null: false
     t.datetime "updated_at", null: false
+    t.integer "retry_count", default: 0, null: false
+    t.datetime "dead_lettered_at"
     t.index ["project_id", "external_id"], name: "index_events_on_project_id_and_external_id", unique: true
     t.index ["project_id"], name: "index_events_on_project_id"
     t.index ["status"], name: "index_events_on_status"
@@ -108,6 +93,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_123000) do
     t.uuid "project_id", null: false
     t.string "system_type", null: false
     t.datetime "updated_at", null: false
+    t.integer "max_retries", default: 0, null: false
+    t.integer "retry_backoff_seconds", default: 30, null: false
+    t.string "dlq_webhook_url"
     t.index ["project_id"], name: "index_integrations_on_project_id"
     t.index ["system_type"], name: "index_integrations_on_system_type"
   end
@@ -291,8 +279,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_123000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
-  add_foreign_key "public.agent_tokens", "public.customers"
-  add_foreign_key "public.agent_tokens", "public.users"
   add_foreign_key "agent_tokens", "customers"
   add_foreign_key "agent_tokens", "users"
   add_foreign_key "audit_logs", "customers"
