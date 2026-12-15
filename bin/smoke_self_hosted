@@ -101,6 +101,9 @@ assert_status "$swag_code" "200" "OpenAPI YAML"
 grep -q "openapi:" /tmp/pi_smoke_swagger_$$.yaml && rm -f /tmp/pi_smoke_swagger_$$.yaml
 mock_code="$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/mock_receiver/ping")"
 assert_status "$mock_code" "403" "Blocklist /mock_receiver em produção"
+oauth_loc="$(curl -sD - -o /dev/null -H "Host: api.smoke.test" -H "X-Forwarded-Proto: https" "${BASE_URL}/api/v1/auth/google_oauth2" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')"
+echo "$oauth_loc" | grep -q "redirect_uri=https%3A%2F%2Fapi.smoke.test%2Fapi%2Fv1%2Fauth%2Fgoogle_oauth2%2Fcallback" || { echo "❌ [OAuth Proxy] Location inválido: $oauth_loc"; exit 1; }
+echo "✓ [OAuth Proxy] redirect_uri HTTPS preservado via Nginx"
 
 echo "==> [3/8] Seed demo + Login JWT"
 dc exec -T -e ALLOW_DEMO_SEED=true -e DEMO_SEED_PASSWORD="$DEMO_PASS" web ./bin/rails db:seed >/dev/null
