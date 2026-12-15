@@ -10,18 +10,52 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_123000) do
   # These are extensions that must be enabled in order to support this database
+  enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
   enable_extension "uuid-ossp"
-  enable_extension "plpgsql"
 
-  create_table "public.audit_logs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "public.agent_tokens", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.uuid "customer_id", null: false
+    t.datetime "expires_at"
+    t.datetime "last_used_at"
+    t.string "name", null: false
+    t.datetime "revoked_at"
+    t.jsonb "scopes", default: [], null: false
+    t.string "token_digest", null: false
+    t.string "token_prefix", null: false
+    t.datetime "updated_at", null: false
+    t.uuid "user_id"
+    t.index ["customer_id"], name: "index_agent_tokens_on_customer_id"
+    t.index ["token_digest"], name: "index_agent_tokens_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_agent_tokens_on_user_id"
+  end
+
+  create_table "agent_tokens", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "customer_id", null: false
+    t.uuid "user_id"
+    t.string "name", null: false
+    t.string "token_prefix", null: false
+    t.string "token_digest", null: false
+    t.jsonb "scopes", default: [], null: false
+    t.datetime "expires_at"
+    t.datetime "last_used_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["customer_id"], name: "index_agent_tokens_on_customer_id"
+    t.index ["token_digest"], name: "index_agent_tokens_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_agent_tokens_on_user_id"
+  end
+
+  create_table "audit_logs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "action", null: false
     t.datetime "created_at", null: false
     t.uuid "customer_id", null: false
     t.jsonb "details", default: {}, null: false
-    t.uuid "event_id", null: false
+    t.uuid "event_id"
     t.datetime "updated_at", null: false
     t.uuid "user_id"
     t.index ["customer_id"], name: "index_audit_logs_on_customer_id"
@@ -29,7 +63,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["user_id"], name: "index_audit_logs_on_user_id"
   end
 
-  create_table "public.customers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "customers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "name", null: false
     t.string "slug", null: false
@@ -37,7 +71,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["slug"], name: "index_customers_on_slug", unique: true
   end
 
-  create_table "public.event_files", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "event_files", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.uuid "event_id", null: false
     t.string "file_name", null: false
@@ -46,7 +80,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["event_id"], name: "index_event_files_on_event_id"
   end
 
-  create_table "public.events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "event_type", null: false
     t.string "external_id", null: false
@@ -59,7 +93,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["status"], name: "index_events_on_status"
   end
 
-  create_table "public.integrations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "integrations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "active", default: true, null: false
     t.string "auth_type", default: "api_key", null: false
     t.datetime "created_at", null: false
@@ -78,7 +112,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["system_type"], name: "index_integrations_on_system_type"
   end
 
-  create_table "public.jobs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "jobs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.text "error_message"
     t.uuid "event_id", null: false
@@ -87,7 +121,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["event_id"], name: "index_jobs_on_event_id"
   end
 
-  create_table "public.jwt_denylist", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "jwt_denylist", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.datetime "exp", null: false
     t.string "jti", null: false
@@ -95,7 +129,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["jti"], name: "index_jwt_denylist_on_jti", unique: true
   end
 
-  create_table "public.mappings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "mappings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "event_type", null: false
     t.uuid "integration_id", null: false
@@ -107,7 +141,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["rules"], name: "index_mappings_on_rules", using: :gin
   end
 
-  create_table "public.projects", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "projects", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "api_key"
     t.datetime "created_at", null: false
     t.uuid "customer_id", null: false
@@ -117,7 +151,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["customer_id"], name: "index_projects_on_customer_id"
   end
 
-  create_table "public.solid_queue_blocked_executions", force: :cascade do |t|
+  create_table "solid_queue_blocked_executions", force: :cascade do |t|
     t.string "concurrency_key", null: false
     t.datetime "created_at", null: false
     t.datetime "expires_at", null: false
@@ -129,7 +163,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["job_id"], name: "index_solid_queue_blocked_executions_on_job_id", unique: true
   end
 
-  create_table "public.solid_queue_claimed_executions", force: :cascade do |t|
+  create_table "solid_queue_claimed_executions", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "job_id", null: false
     t.bigint "process_id"
@@ -137,14 +171,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["process_id", "job_id"], name: "index_solid_queue_claimed_executions_on_process_id_and_job_id"
   end
 
-  create_table "public.solid_queue_failed_executions", force: :cascade do |t|
+  create_table "solid_queue_failed_executions", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.text "error"
     t.bigint "job_id", null: false
     t.index ["job_id"], name: "index_solid_queue_failed_executions_on_job_id", unique: true
   end
 
-  create_table "public.solid_queue_jobs", force: :cascade do |t|
+  create_table "solid_queue_jobs", force: :cascade do |t|
     t.string "active_job_id"
     t.text "arguments"
     t.string "class_name", null: false
@@ -162,13 +196,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["scheduled_at", "finished_at"], name: "index_solid_queue_jobs_for_alerting"
   end
 
-  create_table "public.solid_queue_pauses", force: :cascade do |t|
+  create_table "solid_queue_pauses", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "queue_name", null: false
     t.index ["queue_name"], name: "index_solid_queue_pauses_on_queue_name", unique: true
   end
 
-  create_table "public.solid_queue_processes", force: :cascade do |t|
+  create_table "solid_queue_processes", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "hostname"
     t.string "kind", null: false
@@ -182,7 +216,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["supervisor_id"], name: "index_solid_queue_processes_on_supervisor_id"
   end
 
-  create_table "public.solid_queue_ready_executions", force: :cascade do |t|
+  create_table "solid_queue_ready_executions", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "job_id", null: false
     t.integer "priority", default: 0, null: false
@@ -192,7 +226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["queue_name", "priority", "job_id"], name: "index_solid_queue_poll_by_queue"
   end
 
-  create_table "public.solid_queue_recurring_executions", force: :cascade do |t|
+  create_table "solid_queue_recurring_executions", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "job_id", null: false
     t.datetime "run_at", null: false
@@ -201,7 +235,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["task_key", "run_at"], name: "index_solid_queue_recurring_executions_on_task_key_and_run_at", unique: true
   end
 
-  create_table "public.solid_queue_recurring_tasks", force: :cascade do |t|
+  create_table "solid_queue_recurring_tasks", force: :cascade do |t|
     t.text "arguments"
     t.string "class_name"
     t.string "command", limit: 2048
@@ -217,7 +251,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["static"], name: "index_solid_queue_recurring_tasks_on_static"
   end
 
-  create_table "public.solid_queue_scheduled_executions", force: :cascade do |t|
+  create_table "solid_queue_scheduled_executions", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "job_id", null: false
     t.integer "priority", default: 0, null: false
@@ -227,7 +261,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["scheduled_at", "priority", "job_id"], name: "index_solid_queue_dispatch_all"
   end
 
-  create_table "public.solid_queue_semaphores", force: :cascade do |t|
+  create_table "solid_queue_semaphores", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.datetime "expires_at", null: false
     t.string "key", null: false
@@ -238,7 +272,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["key"], name: "index_solid_queue_semaphores_on_key", unique: true
   end
 
-  create_table "public.users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "avatar_url"
     t.datetime "created_at", null: false
     t.uuid "customer_id"
@@ -257,21 +291,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_08_182000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
-  add_foreign_key "public.audit_logs", "public.customers"
-  add_foreign_key "public.audit_logs", "public.events"
-  add_foreign_key "public.audit_logs", "public.users"
-  add_foreign_key "public.event_files", "public.events"
-  add_foreign_key "public.events", "public.projects"
-  add_foreign_key "public.integrations", "public.projects"
-  add_foreign_key "public.jobs", "public.events"
-  add_foreign_key "public.mappings", "public.integrations"
-  add_foreign_key "public.projects", "public.customers"
-  add_foreign_key "public.solid_queue_blocked_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.solid_queue_claimed_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.solid_queue_failed_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.solid_queue_ready_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.solid_queue_recurring_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.solid_queue_scheduled_executions", "public.solid_queue_jobs", column: "job_id", on_delete: :cascade
-  add_foreign_key "public.users", "public.customers", on_delete: :restrict, validate: false
-
+  add_foreign_key "public.agent_tokens", "public.customers"
+  add_foreign_key "public.agent_tokens", "public.users"
+  add_foreign_key "agent_tokens", "customers"
+  add_foreign_key "agent_tokens", "users"
+  add_foreign_key "audit_logs", "customers"
+  add_foreign_key "audit_logs", "events"
+  add_foreign_key "audit_logs", "users"
+  add_foreign_key "event_files", "events"
+  add_foreign_key "events", "projects"
+  add_foreign_key "integrations", "projects"
+  add_foreign_key "jobs", "events"
+  add_foreign_key "mappings", "integrations"
+  add_foreign_key "projects", "customers"
+  add_foreign_key "solid_queue_blocked_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "solid_queue_claimed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "solid_queue_failed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "solid_queue_ready_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "solid_queue_recurring_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "solid_queue_scheduled_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "users", "customers", on_delete: :restrict, validate: false
 end

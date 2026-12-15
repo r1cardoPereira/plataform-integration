@@ -69,6 +69,11 @@ class Rack::Attack
     end
   end
 
+  ### Throttle: MCP Server (Streamable HTTP) ###
+  throttle("mcp/ip", limit: 60, period: 1.minute) do |req|
+    req.ip if req.path == "/api/v1/mcp"
+  end
+
   ### Customização da Resposta de Bloqueio (429 Too Many Requests) ###
   self.throttled_responder = lambda do |request_env|
     # Em Rack::Attack v6+, o parâmetro é um objeto Rack::Attack::Request,
