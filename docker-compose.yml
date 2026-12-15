@@ -2,14 +2,14 @@ services:
   # 🗄️ Banco de Dados PostgreSQL self-hosted
   db:
     image: postgres:16-alpine
-    container_name: plataform_integration_db
+    container_name: ${CONTAINER_PREFIX:-plataform_integration}_db
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env ou Secrets Manager}
       POSTGRES_DB: ${POSTGRES_DB:-plataform_integration_production}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     deploy:
@@ -26,26 +26,29 @@ services:
   web:
     image: ghcr.io/r1cardopereira/plataform-integration:latest
     build: .
-    container_name: plataform_integration_web
+    container_name: ${CONTAINER_PREFIX:-plataform_integration}_web
     restart: always
     command: bash -c "./bin/rails db:prepare && ./bin/rails server -b 0.0.0.0 -p 3000"
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
     environment:
       RAILS_ENV: production
       PORT: 3000
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plataform_integration_production}}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
-      DEVISE_JWT_SECRET_KEY: ${DEVISE_JWT_SECRET_KEY}
+      DEVISE_JWT_SECRET_KEY: ${DEVISE_JWT_SECRET_KEY:-}
       AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
       AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
       AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
-      FRONTEND_URL: ${FRONTEND_URL}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
-      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+      CORS_ALLOW_LOCALHOST: ${CORS_ALLOW_LOCALHOST:-false}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3001}
+      API_URL: ${API_URL:-}
+      DATA_RETENTION_DAYS: ${DATA_RETENTION_DAYS:-30}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
       RAILS_MAX_THREADS: 5
@@ -68,22 +71,24 @@ services:
   worker:
     image: ghcr.io/r1cardopereira/plataform-integration:latest
     build: .
-    container_name: plataform_integration_worker
+    container_name: ${CONTAINER_PREFIX:-plataform_integration}_worker
     restart: always
     command: ./bin/rails solid_queue:start
     environment:
       RAILS_ENV: production
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plataform_integration_production}}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
-      DEVISE_JWT_SECRET_KEY: ${DEVISE_JWT_SECRET_KEY}
+      DEVISE_JWT_SECRET_KEY: ${DEVISE_JWT_SECRET_KEY:-}
       AR_ENCRYPTION_PRIMARY_KEY: ${AR_ENCRYPTION_PRIMARY_KEY}
       AR_ENCRYPTION_DETERMINISTIC_KEY: ${AR_ENCRYPTION_DETERMINISTIC_KEY}
       AR_ENCRYPTION_KEY_DERIVATION_SALT: ${AR_ENCRYPTION_KEY_DERIVATION_SALT}
-      FRONTEND_URL: ${FRONTEND_URL}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
-      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3001}
+      API_URL: ${API_URL:-}
+      DATA_RETENTION_DAYS: ${DATA_RETENTION_DAYS:-30}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       REDIS_URL: redis://redis:6379/0
       RAILS_LOG_TO_STDOUT: "true"
       RAILS_MAX_THREADS: 5
@@ -98,11 +103,11 @@ services:
   # ⚡ Redis para Cache Store e Rate Limit (Rack::Attack)
   redis:
     image: redis:7-alpine
-    container_name: plataform_integration_redis
+    container_name: ${CONTAINER_PREFIX:-plataform_integration}_redis
     restart: always
     command: redis-server --maxmemory 100mb --maxmemory-policy allkeys-lru
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     deploy:
@@ -118,11 +123,11 @@ services:
   # 🌐 Proxy Reverso Nginx
   nginx:
     image: nginx:alpine
-    container_name: plataform_integration_nginx
+    container_name: ${CONTAINER_PREFIX:-plataform_integration}_nginx
     restart: always
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./config/nginx/app.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

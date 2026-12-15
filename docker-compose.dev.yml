@@ -1,13 +1,13 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: plataform_integration_dev_db
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_db
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
       POSTGRES_DB: event_integration_platform_development
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - pg_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,9 +18,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: plataform_integration_dev_redis
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -32,12 +32,12 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     image: plataform-integration-dev:latest
-    container_name: plataform_integration_dev_web
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_web
     command: bash -c "rm -f tmp/pids/server.pid && ./bin/rails db:prepare && ./bin/rails server -b 0.0.0.0 -p 3000"
     volumes:
       - .:/rails
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
     environment:
       RAILS_ENV: development
       DATABASE_URL: postgresql://postgres:password@db:5432/event_integration_platform_development
@@ -58,7 +58,7 @@ services:
 
   worker:
     image: plataform-integration-dev:latest
-    container_name: plataform_integration_dev_worker
+    container_name: ${CONTAINER_PREFIX:-plataform_integration_dev}_worker
     command: ./bin/rails solid_queue:start
     volumes:
       - .:/rails
