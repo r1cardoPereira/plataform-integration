@@ -54,7 +54,7 @@ group :development, :test do
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
 
   # Framework de testes focado em comportamento e suporte ao Rswag
-  gem "rspec-rails", "~> 7.0" # Versão estável com suporte ao Rails 8
+  gem "rspec-rails", "~> 8.1" # Versão estável com suporte ao Rails 8
   gem "rswag-specs"
   gem "webmock"
   gem "simplecov", require: false
