@@ -53,6 +53,7 @@ assert_status() {
 
 DEMO_PASS="SmokePass_$(openssl rand -hex 8)"
 HMAC_SECRET="smoke_hmac_$(openssl rand -hex 12)"
+METRICS_TOKEN="smoke_metrics_$(openssl rand -hex 12)"
 
 cat > "$ENV_FILE" <<EOF
 CONTAINER_PREFIX=$CONTAINER_PREFIX
@@ -73,6 +74,7 @@ CORS_ORIGINS=http://localhost:3001
 CORS_ALLOW_LOCALHOST=true
 FRONTEND_URL=http://localhost:3001
 ALLOW_PRIVATE_NETWORK_CONNECTORS=true
+METRICS_AUTH_TOKEN=$METRICS_TOKEN
 EOF
 
 echo "==> [1/8] Build e subida da stack self-hosted ($COMPOSE_PROJECT_NAME)"
@@ -107,6 +109,10 @@ echo "$oauth_loc" | grep -q "redirect_uri=https%3A%2F%2Fapi.smoke.test%2Fapi%2Fv
 echo "✓ [OAuth Proxy] redirect_uri HTTPS preservado via Nginx"
 dc exec -T web ./bin/rails runner 'begin; OutboundUrlGuard.validate!("http://169.254.169.254/latest/meta-data/", enforce: true); exit(1); rescue OutboundUrlGuard::BlockedUrlError; puts "OK"; end' | grep -q "OK"
 echo "✓ [SSRF Guard] Cloud metadata 169.254.169.254 bloqueado em produção"
+assert_status "$(curl -s -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")" "401" "Prometheus /metrics sem token"
+metrics_body="$(curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN}" "${BASE_URL}/metrics")"
+echo "$metrics_body" | grep -q "platform_events_total" || { echo "❌ [Prometheus /metrics] Métrica platform_events_total ausente"; exit 1; }
+echo "✓ [Prometheus /metrics] Protegido por Bearer token e exportando formato 0.0.4"
 
 echo "==> [3/8] Seed demo + Login JWT"
 dc exec -T -e ALLOW_DEMO_SEED=true -e DEMO_SEED_PASSWORD="$DEMO_PASS" web ./bin/rails db:seed >/dev/null

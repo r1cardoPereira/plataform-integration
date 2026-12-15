@@ -6,8 +6,9 @@ Rails.application.routes.draw do
   mount Rswag::Api::Engine => "/api-docs"
 
   root to: "rails/health#show"
-  get "up"     => "rails/health#show", as: :rails_health_check
-  get "health" => "rails/health#show"
+  get "up"      => "rails/health#show", as: :rails_health_check
+  get "health"  => "rails/health#show"
+  get "metrics" => "metrics#show"
 
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
