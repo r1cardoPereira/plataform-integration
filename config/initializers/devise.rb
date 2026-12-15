@@ -73,7 +73,8 @@ Devise.setup do |config|
       ENV["API_URL"].chomp("/")
     else
       req = Rack::Request.new(env)
-      scheme = req.ssl? || req.env["HTTP_X_FORWARDED_PROTO"] == "https" ? "https" : "http"
+      forwarded_proto = req.env["HTTP_X_FORWARDED_PROTO"]&.split(",")&.first&.strip&.downcase
+      scheme = req.ssl? || forwarded_proto == "https" ? "https" : "http"
       host = req.env["HTTP_X_FORWARDED_HOST"]&.split(",")&.first&.strip || req.env["HTTP_HOST"] || "localhost:3000"
       "#{scheme}://#{host}"
     end
