@@ -160,10 +160,14 @@ sequenceDiagram
 | `inspect_event` | `events:read` | Retorna payload JSON completo e histórico de jobs/despachos | — |
 | `retry_event` | `events:retry` | Re-enfileira evento `FAILED` no Solid Queue atribuindo o agente | `mcp_retry_event` |
 
-### Conectar um Cliente MCP
+### Conectar um Cliente MCP (Local ou Produção)
 
-1. No painel web, acesse **08 Agentes IA (MCP)** (`/mcp-tokens`), clique em **Novo Token MCP**, selecione os escopos e copie o segredo `pi_mcp_...` (exibição única — o servidor grava apenas o hash **SHA-256**).
-2. Adicione ao `mcp.json` / `claude_desktop_config.json`:
+1. No painel web, abra **08 Agentes IA (MCP)** (`/mcp-tokens`) e clique em **Novo Token MCP**.
+2. Dê um nome identificador (ex.: `Claude Desktop — Ops`) e selecione os escopos mínimos necessários (`events:read`, `connectors:read` e, se quiser permitir ações ativas, `events:retry` / `connectors:test`).
+3. Clique em **Gerar Token** e copie o segredo `pi_mcp_...` na hora (ele aparece **uma única vez**; o banco guarda apenas o hash **SHA-256**).
+4. Copie o JSON gerado na tela e cole no arquivo de configuração do seu cliente (**Claude Desktop**, **Cursor** ou **Antigravity**):
+
+> **URL automática em produção:** quando você abre o painel hospedado em uma VPS ou na Vercel (com `VITE_API_URL` ou mesmo domínio), a tela já preenche automaticamente `https://sua-api.com/api/v1/mcp` no lugar de `http://localhost:3000/api/v1/mcp`.
 
 ```json
 {
@@ -178,7 +182,7 @@ sequenceDiagram
 }
 ```
 
-3. Valide o handshake direto no terminal:
+5. Valide o handshake direto no terminal (deve retornar `HTTP 200` com a lista das tools liberadas para esse token):
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/mcp \
@@ -187,33 +191,49 @@ curl -X POST http://localhost:3000/api/v1/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
+**Exemplos do que você já pode pedir ao agente conectado:**
+- *"Lista os eventos com status FAILED de hoje e me mostra qual conector falhou."*
+- *"Testa a conectividade do conector Webhook e confirma a latência."*
+- *"Reprocessa o evento que falhou por timeout e confirma na auditoria."*
+
 ---
 
 ## Passo a Passo Completo — Rodar Localmente (Full-Stack Self-Hosted)
 
-Pré-requisitos: **Git**, **Docker + Docker Compose** e **Node.js 22+** (apenas para o frontend). Nenhuma conta em nuvem externa ou banco pago é necessária.
+Você precisa apenas de **Git**, **Docker + Docker Compose** e **Node.js 22+** (para o painel web). **Não exige conta AWS, Supabase ou banco externo pago.**
 
-### Passo 1 — Subir a API Backend + PostgreSQL 16 + Solid Queue
+### Passo 1 — Clonar e subir o Backend (API Rails 8 + PostgreSQL 16 + Redis + Solid Queue)
 
 ```bash
+# 1. Baixe o repositório da API e entre na pasta
 git clone https://github.com/r1cardoPereira/plataform-integration.git
 cd plataform-integration
+
+# 2. Suba banco (db), cache (redis), API (web) e worker de filas (worker)
+#    (o primeiro build leva cerca de 1 a 2 minutos)
 docker compose -f docker-compose.dev.yml up -d --build
+
+# 3. Crie o banco, rode as migrations e popule os dados de demonstração
 docker compose -f docker-compose.dev.yml exec web bin/rails db:prepare db:seed
 ```
 
-Endpoints locais do backend:
+Se tudo subiu bem, o healthcheck `curl http://localhost:3000/up` responderá `HTTP 200`. O `db:seed` cria automaticamente uma organização demo (`Acme Engineering`), um projeto pronto (`E-commerce Events Hub`), 3 conectores configurados e estas contas de acesso:
+
+| Papel | E-mail | Senha | O que pode fazer |
+|---|---|---|---|
+| **Admin Tenant (`Acme Engineering`)** | `dev@hub.dev` | `password123` | Criar projetos, conectores, mapeamentos, simular eventos e gerar tokens MCP |
+| **Master Admin** | `admin@hub.com` | `password123` | Tudo acima + gerenciar tenants e usuários globais (`/admin`) |
+| **Operador Regular** | `carlos@xpto.com` | `password123` | Modo leitura (API Keys e mutações ficam ocultas) |
+
+Endpoints úteis locais:
 - **API Base:** `http://localhost:3000`
-- **Swagger / OpenAPI UI:** `http://localhost:3000/api-docs`
+- **Documentação Interativa (Swagger / OpenAPI):** `http://localhost:3000/api-docs`
 - **Healthcheck:** `http://localhost:3000/up`
-- **MCP Streamable HTTP:** `POST http://localhost:3000/api/v1/mcp`
+- **MCP Server (Agentes IA):** `POST http://localhost:3000/api/v1/mcp`
 
-Contas demo provisionadas pelo `db:seed` (apenas em `development` ou quando `ALLOW_DEMO_SEED=true`):
-- **Admin Tenant (`Acme Engineering`):** `dev@hub.dev` / `password123`
-- **Master Admin:** `admin@hub.com` / `password123`
-- **Operador Regular:** `carlos@xpto.com` / `password123`
+### Passo 2 — Clonar e subir o Painel Web (Frontend React 19)
 
-### Passo 2 — Subir o Control Plane (Frontend React 19)
+Em outro terminal:
 
 ```bash
 git clone https://github.com/r1cardoPereira/plataform-integration-frontend.git
@@ -223,24 +243,28 @@ npm ci
 npm run dev
 ```
 
-*(Dica Linux)* Se atingir limite de file watchers (`EMFILE`) com `npm run dev`, rode o bundle de preview:
+*(Dica no Linux)* Se o `npm run dev` acusar erro `EMFILE: too many open files` por limite de watchers do sistema, suba pelo bundle de preview apontando para a API local:
 
 ```bash
 VITE_API_URL=http://localhost:3000 npm run build && npx vite preview --port 3001 --strictPort
 ```
 
-Acesse `http://localhost:3001`.
+Abra **`http://localhost:3001`** no navegador.
 
-### Passo 3 — Testar o Pipeline em 30 Segundos (Sem Terminal ou via `cURL`)
+### Passo 3 — Primeiro Teste Guiado em 1 Minuto (Pelo Navegador ou Terminal)
 
-1. Faça login com `dev@hub.dev` / `password123`.
-2. Em **01 Projetos & API Keys**, clique em **Simular Evento** no projeto `E-commerce Events Hub`.
-3. Dispare o evento uma vez (`HTTP 202 — Aceito na fila`) e acompanhe o processamento do Solid Queue; dispare uma segunda vez mantendo o mesmo `external_id` para ver a trava de idempotência (`HTTP 409 — Conflito`).
-4. *(Opcional)* Teste o MCP abrindo **08 Agentes IA (MCP)** e gerando um token `pi_mcp_...`.
+**Pelo navegador (recomendado — sem usar `cURL`):**
+1. Faça login com **`dev@hub.dev`** e senha **`password123`**.
+2. Em **01 Projetos & API Keys**, clique em **Ativar Projeto** no card `E-commerce Events Hub` (isso libera os menus `02` a `07` na barra lateral).
+3. Clique em **Simular Evento** no mesmo card (ou no topo de **04 Mesa de Eventos**), mantenha o preset **Pedido Pago** e clique em **Disparar Evento**.
+4. Observe a resposta **`HTTP 202 — Aceito na fila`** e o card **STATUS NO WORKER** atualizando com o processamento real do Solid Queue.
+5. Clique em **Disparar Evento** **uma segunda vez sem trocar o `EXTERNAL ID`** — o painel exibirá o alerta âmbar **`HTTP 409 — Idempotência (Duplicado)`**, provando que eventos repetidos não são reprocessados por acidente.
+6. Abra **04 Mesa de Eventos** e **06 Logs de Auditoria** para ver o payload salvo e a trilha completa.
 
-Ou envie direto via `cURL`:
+**Pelo terminal (alternativa via `cURL`):**
 
 ```bash
+# Substitua <API_KEY_DO_PROJETO> pela chave exibida em "01 Projetos & API Keys"
 curl -X POST http://localhost:3000/api/v1/events \
   -H "Content-Type: application/json" \
   -H "X-API-KEY: <API_KEY_DO_PROJETO>" \
@@ -260,41 +284,73 @@ curl -X POST http://localhost:3000/api/v1/events \
   }'
 ```
 
-### Passo 4 — Validação Clean-Room Self-Hosted (CI Local em 1 Comando)
+### Passo 4 — Validação Clean-Room Self-Hosted (1 Comando)
 
-Antes de abrir qualquer repositório ou fazer deploy, valide que o projeto sobe **do zero** com volume `postgres:16-alpine` vazio, `redis`, `web`, `worker` e `nginx`, sem acesso à internet externa:
+Quer ter certeza de que tudo funciona **do zero**, sem restos de cache local, sem banco externo e sem acesso à internet? Execute:
 
 ```bash
 ./bin/smoke_self_hosted
 ```
 
-O script cria containers efêmeros em portas isoladas e verifica 8 etapas reais: `db:prepare` em banco vazio, Nginx `/up` (`200`), OpenAPI (`200`), blocklist `/mock_receiver` em produção (`403`), `db:seed` + login JWT, catálogo de 5 conectores, handshake ativo e entrega assíncrona no Solid Queue com assinatura **HMAC-SHA256** (`X-Hub-Signature-256`) e `AuditLog`.
+Esse script sobe uma stack isolada em portas efêmeras com volume `postgres:16-alpine` vazio, gera segredos em memória e testa 8 etapas de ponta a ponta (incluindo entrega assíncrona via Solid Queue com assinatura **HMAC-SHA256** e `AuditLog`), limpando todos os containers e volumes ao terminar.
+
+### Parar, Resetar e Solução Rápida de Problemas
+
+```bash
+# Parar os containers mantendo os dados no banco local:
+docker compose -f docker-compose.dev.yml down
+
+# Parar e apagar tudo para recomeçar do zero:
+docker compose -f docker-compose.dev.yml down -v
+```
+
+- **Conflito de porta (`5432`, `6379` ou `3000` já em uso):** informe portas livres via variáveis de ambiente: `WEB_PORT=3005 DB_PORT=5433 REDIS_PORT=6380 docker compose -f docker-compose.dev.yml up -d`.
+- **Erro `EMFILE` no frontend Linux:** use `VITE_API_URL=http://localhost:3000 npm run build && npx vite preview --port 3001 --strictPort`.
+- **Erro de CORS em produção:** inclua o domínio exato do frontend (ex.: `https://meu-hub.vercel.app`) em `CORS_ORIGINS` no `.env` do backend.
 
 ---
 
 ## Deploy Self-Hosted em Produção (`docker-compose.yml`)
 
-O [`docker-compose.yml`](docker-compose.yml) sobe a stack completa de produção com **PostgreSQL 16**, **Rails 8 API (Puma)**, **Solid Queue Worker**, **Redis 7** e **Nginx**, dimensionada para instâncias a partir de **2 GB RAM / 2 vCPUs** (`~1,4 GB` de soma de limites de memória).
+O [`docker-compose.yml`](docker-compose.yml) sobe a stack completa de produção (**PostgreSQL 16**, **Rails 8 API**, **Solid Queue Worker**, **Redis 7** e **Nginx**) dimensionada para uma VPS Linux simples a partir de **2 GB RAM / 2 vCPUs** (`~1,4 GB` de limites de memória).
+
+1. **Clone na VPS e crie o `.env`:**
 
 ```bash
+git clone https://github.com/r1cardoPereira/plataform-integration.git
+cd plataform-integration
 cp .env.example .env
+```
 
-# Gere segredos criptográficos fortes (copie as saídas para o .env):
-openssl rand -hex 24   # POSTGRES_PASSWORD (apenas [A-Za-z0-9_-])
+2. **Gere os 5 segredos obrigatórios e preencha no `.env`:**
+
+```bash
+openssl rand -hex 24   # POSTGRES_PASSWORD (use apenas [A-Za-z0-9_-])
 openssl rand -hex 64   # SECRET_KEY_BASE
 openssl rand -hex 16   # AR_ENCRYPTION_PRIMARY_KEY
 openssl rand -hex 16   # AR_ENCRYPTION_DETERMINISTIC_KEY
 openssl rand -hex 16   # AR_ENCRYPTION_KEY_DERIVATION_SALT
-
-docker compose up -d --build
 ```
 
-Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automaticamente (criando bancos/tabelas `primary`, `cache`, `queue` e `cable`) antes de liberar o healthcheck `/up` para o `worker` e o `nginx`.
+3. **Defina os domínios públicos no `.env`:**
+   - `FRONTEND_URL=https://seu-painel.com`
+   - `CORS_ORIGINS=https://seu-painel.com`
+   - `API_URL=https://api.seu-dominio.com` *(opcional; se omitido, o Rails deriva dos headers do proxy)*
 
-> **Checklist de Produção Contínua:**
-> 1. **HTTPS / TLS:** o [`config/nginx/app.conf`](config/nginx/app.conf) escuta HTTP na porta `80`; em produção, termine TLS à frente via Cloudflare Proxy, Caddy, Certbot ou Load Balancer.
-> 2. **Backup do Banco:** `postgres_data` persiste no host Docker; configure snapshots ou `pg_dump` agendado (ou informe `DATABASE_URL` apontando para Postgres gerenciado).
-> 3. **Retenção:** ajuste `DATA_RETENTION_DAYS` (padrão `30` dias) para controlar a limpeza automática de eventos finalizados pelo `DataRetentionJob`.
+4. **Suba a stack e confirme a saúde:**
+
+```bash
+docker compose up -d --build
+docker compose ps
+curl http://localhost/up   # Deve retornar HTTP 200
+```
+
+Na primeira subida, o serviço `web` executa `./bin/rails db:prepare` automaticamente (criando as tabelas `primary`, `cache`, `queue` e `cable`) antes de liberar o tráfego para o `worker` e o `nginx`.
+
+5. **Checklist de Produção Contínua:**
+   - **HTTPS / TLS:** o [`config/nginx/app.conf`](config/nginx/app.conf) escuta HTTP na porta `80`; em produção, termine TLS à frente via Cloudflare Proxy, Caddy, Certbot ou Load Balancer.
+   - **Backup do Banco:** `postgres_data` persiste no host Docker; configure snapshots ou `pg_dump` agendado (ou informe `DATABASE_URL` apontando para Postgres gerenciado).
+   - **Retenção Automática:** ajuste `DATA_RETENTION_DAYS` (padrão `30` dias) para controlar a limpeza diária de eventos `SUCCESS`/`FAILED` pelo `DataRetentionJob`.
 
 ### Principais Variáveis de Ambiente
 
