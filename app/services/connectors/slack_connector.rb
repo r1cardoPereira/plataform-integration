@@ -118,7 +118,7 @@ module Connectors
     end
 
     def post_slack_message(webhook_url, body)
-      uri = URI.parse(webhook_url)
+      uri = OutboundUrlGuard.validate!(webhook_url)
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = (uri.scheme == "https")
       http.open_timeout = 5

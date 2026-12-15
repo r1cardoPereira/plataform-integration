@@ -151,7 +151,7 @@ class SalesforceConnector < BaseConnector
     raise StandardError, "Salesforce Instance URL inválida ou ausente" if instance_url.blank?
     raise StandardError, "Salesforce Access Token ausente." if access_token.blank?
 
-    uri = URI.parse("#{instance_url.chomp('/')}/services/data/#{api_version}/sobjects/#{sobject}")
+    uri = OutboundUrlGuard.validate!("#{instance_url.chomp('/')}/services/data/#{api_version}/sobjects/#{sobject}")
 
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
@@ -249,7 +249,7 @@ class SalesforceConnector < BaseConnector
       </env:Envelope>
     XML
 
-    uri = URI.parse(soap_endpoint)
+    uri = OutboundUrlGuard.validate!(soap_endpoint)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
     http.read_timeout = 10
@@ -268,7 +268,7 @@ class SalesforceConnector < BaseConnector
       raise StandardError, "Formato de resposta SOAP do Salesforce inválido." if session_id.blank?
 
       new_instance_url = if server_url.present?
-                           uri_server = URI.parse(server_url)
+                           uri_server = OutboundUrlGuard.validate!(server_url)
                            "#{uri_server.scheme}://#{uri_server.host}"
       else
                            auth_url
@@ -289,7 +289,7 @@ class SalesforceConnector < BaseConnector
   # Autenticação via OAuth2 token endpoint (Refresh Token ou Username/Password com Client ID).
   def authenticate_via_oauth2!
     auth_url = effective_instance_url.to_s.include?("sandbox") ? "https://test.salesforce.com" : "https://login.salesforce.com"
-    uri = URI.parse("#{auth_url}/services/oauth2/token")
+    uri = OutboundUrlGuard.validate!("#{auth_url}/services/oauth2/token")
 
     payload_params = {
       "client_id"     => effective_client_id,

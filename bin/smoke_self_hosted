@@ -72,6 +72,7 @@ AR_ENCRYPTION_KEY_DERIVATION_SALT=$(openssl rand -hex 16)
 CORS_ORIGINS=http://localhost:3001
 CORS_ALLOW_LOCALHOST=true
 FRONTEND_URL=http://localhost:3001
+ALLOW_PRIVATE_NETWORK_CONNECTORS=true
 EOF
 
 echo "==> [1/8] Build e subida da stack self-hosted ($COMPOSE_PROJECT_NAME)"
@@ -104,6 +105,8 @@ assert_status "$mock_code" "403" "Blocklist /mock_receiver em produção"
 oauth_loc="$(curl -sD - -o /dev/null -H "Host: api.smoke.test" -H "X-Forwarded-Proto: https" "${BASE_URL}/api/v1/auth/google_oauth2" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')"
 echo "$oauth_loc" | grep -q "redirect_uri=https%3A%2F%2Fapi.smoke.test%2Fapi%2Fv1%2Fauth%2Fgoogle_oauth2%2Fcallback" || { echo "❌ [OAuth Proxy] Location inválido: $oauth_loc"; exit 1; }
 echo "✓ [OAuth Proxy] redirect_uri HTTPS preservado via Nginx"
+dc exec -T web ./bin/rails runner 'begin; OutboundUrlGuard.validate!("http://169.254.169.254/latest/meta-data/", enforce: true); exit(1); rescue OutboundUrlGuard::BlockedUrlError; puts "OK"; end' | grep -q "OK"
+echo "✓ [SSRF Guard] Cloud metadata 169.254.169.254 bloqueado em produção"
 
 echo "==> [3/8] Seed demo + Login JWT"
 dc exec -T -e ALLOW_DEMO_SEED=true -e DEMO_SEED_PASSWORD="$DEMO_PASS" web ./bin/rails db:seed >/dev/null
