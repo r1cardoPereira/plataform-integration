@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Teste clean-room self-hosted: sobe stack completa (db, redis, web, worker, nginx)
+# com volume Postgres vazio e sem dependências externas, validando pipeline E2E via Nginx.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+IMAGE_NAME="${SMOKE_IMAGE:-ghcr.io/r1cardopereira/plataform-integration:latest}"
+HTTP_PORT="${SMOKE_HTTP_PORT:-18080}"
+HTTPS_PORT="${SMOKE_HTTPS_PORT:-18443}"
+WEB_PORT="${SMOKE_WEB_PORT:-13000}"
+DB_PORT="${SMOKE_DB_PORT:-15432}"
+REDIS_PORT="${SMOKE_REDIS_PORT:-16379}"
+COMPOSE_PROJECT_NAME="pi_smoke_$$"
+CONTAINER_PREFIX="pi_smoke_$$"
+RECEIVER_NAME="${CONTAINER_PREFIX}_receiver"
+ENV_FILE="$(mktemp)"
+BUILD_MODE="default"
+
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) BUILD_MODE="skip" ;;
+    --build-network-host) BUILD_MODE="host" ;;
+    *) echo "Uso: $0 [--skip-build|--build-network-host]"; exit 2 ;;
+  esac
+done
+
+cleanup() {
+  local exit_code=$?
+  if [ "$exit_code" -ne 0 ]; then
+    echo -e "\n❌ Falha no smoke test (exit=$exit_code). Logs:"
+    for svc in web worker db nginx; do
+      echo "--- $svc ---"
+      docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" logs --tail=60 "$svc" 2>/dev/null || true
+    done
+  fi
+  docker rm -f "$RECEIVER_NAME" >/dev/null 2>&1 || true
+  docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -f "$ENV_FILE"
+}
+trap cleanup EXIT
+
+dc() { docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$ENV_FILE" "$@"; }
+
+assert_status() {
+  local actual="$1" expected="$2" label="$3"
+  if [ "$actual" != "$expected" ]; then
+    echo "❌ [$label] Esperado HTTP $expected, recebido $actual"; return 1
+  fi
+  echo "✓ [$label] HTTP $actual"
+}
+
+DEMO_PASS="SmokePass_$(openssl rand -hex 8)"
+HMAC_SECRET="smoke_hmac_$(openssl rand -hex 12)"
+METRICS_TOKEN="smoke_metrics_$(openssl rand -hex 12)"
+
+cat > "$ENV_FILE" <<EOF
+CONTAINER_PREFIX=$CONTAINER_PREFIX
+HTTP_PORT=$HTTP_PORT
+HTTPS_PORT=$HTTPS_PORT
+WEB_PORT=$WEB_PORT
+DB_PORT=$DB_PORT
+REDIS_PORT=$REDIS_PORT
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POSTGRES_DB=plataform_integration_production
+SECRET_KEY_BASE=$(openssl rand -hex 64)
+DEVISE_JWT_SECRET_KEY=$(openssl rand -hex 32)
+AR_ENCRYPTION_PRIMARY_KEY=$(openssl rand -hex 16)
+AR_ENCRYPTION_DETERMINISTIC_KEY=$(openssl rand -hex 16)
+AR_ENCRYPTION_KEY_DERIVATION_SALT=$(openssl rand -hex 16)
+CORS_ORIGINS=http://localhost:3001
+CORS_ALLOW_LOCALHOST=true
+FRONTEND_URL=http://localhost:3001
+ALLOW_PRIVATE_NETWORK_CONNECTORS=true
+METRICS_AUTH_TOKEN=$METRICS_TOKEN
+EOF
+
+echo "==> [1/8] Build e subida da stack self-hosted ($COMPOSE_PROJECT_NAME)"
+  if [ "$BUILD_MODE" = "host" ]; then docker build --network=host -t "$IMAGE_NAME" .
+elif [ "$BUILD_MODE" = "default" ]; then docker build -t "$IMAGE_NAME" .; fi
+dc up -d --no-build
+
+for _ in $(seq 1 60); do
+  health="$(docker inspect -f '{{.State.Health.Status}}' "${CONTAINER_PREFIX}_web" 2>/dev/null || echo "starting")"
+  [ "$health" = "healthy" ] && break
+  [ "$health" = "unhealthy" ] && { echo "❌ Container web ficou unhealthy"; exit 1; }
+  sleep 2
+done
+[ "${health:-}" = "healthy" ] || { echo "❌ Timeout aguardando container web healthy"; exit 1; }
+
+for svc in worker nginx db redis; do
+  running="$(docker inspect -f '{{.State.Running}}' "${CONTAINER_PREFIX}_${svc}" 2>/dev/null || echo "false")"
+  [ "$running" = "true" ] || { echo "❌ Container $svc não está em execução"; exit 1; }
+done
+echo "✓ Stack saudável: db, redis, web, worker, nginx"
+
+BASE_URL="http://127.0.0.1:${HTTP_PORT}"
+echo "==> [2/8] Nginx proxy, OpenAPI e blocklist de produção"
+assert_status "$(curl -s -o /dev/null -w "%{http_code}" "${BASE_URL}/up")" "200" "Nginx /up"
+swag_code="$(curl -s -o /tmp/pi_smoke_swagger_$$.yaml -w "%{http_code}" "${BASE_URL}/api-docs/v1/swagger.yaml")"
+assert_status "$swag_code" "200" "OpenAPI YAML"
+grep -q "openapi:" /tmp/pi_smoke_swagger_$$.yaml && rm -f /tmp/pi_smoke_swagger_$$.yaml
+mock_code="$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/mock_receiver/ping")"
+assert_status "$mock_code" "403" "Blocklist /mock_receiver em produção"
+oauth_loc="$(curl -sD - -o /dev/null -H "Host: api.smoke.test" -H "X-Forwarded-Proto: https" "${BASE_URL}/api/v1/auth/google_oauth2" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')"
+echo "$oauth_loc" | grep -q "redirect_uri=https%3A%2F%2Fapi.smoke.test%2Fapi%2Fv1%2Fauth%2Fgoogle_oauth2%2Fcallback" || { echo "❌ [OAuth Proxy] Location inválido: $oauth_loc"; exit 1; }
+echo "✓ [OAuth Proxy] redirect_uri HTTPS preservado via Nginx"
+dc exec -T web ./bin/rails runner 'begin; OutboundUrlGuard.validate!("http://169.254.169.254/latest/meta-data/", enforce: true); exit(1); rescue OutboundUrlGuard::BlockedUrlError; puts "OK"; end' | grep -q "OK"
+echo "✓ [SSRF Guard] Cloud metadata 169.254.169.254 bloqueado em produção"
+assert_status "$(curl -s -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")" "401" "Prometheus /metrics sem token"
+metrics_body="$(curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN}" "${BASE_URL}/metrics")"
+echo "$metrics_body" | grep -q "platform_events_total" || { echo "❌ [Prometheus /metrics] Métrica platform_events_total ausente"; exit 1; }
+echo "✓ [Prometheus /metrics] Protegido por Bearer token e exportando formato 0.0.4"
+
+echo "==> [3/8] Seed demo + Login JWT"
+dc exec -T -e ALLOW_DEMO_SEED=true -e DEMO_SEED_PASSWORD="$DEMO_PASS" web ./bin/rails db:seed >/dev/null
+LOGIN_HDR="$(mktemp)" LOGIN_BODY="$(mktemp)"
+login_code="$(curl -s -D "$LOGIN_HDR" -o "$LOGIN_BODY" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{\"user\":{\"email\":\"dev@hub.dev\",\"password\":\"${DEMO_PASS}\"}}")"
+assert_status "$login_code" "200" "POST /api/v1/auth/login"
+JWT="$(python3 -c 'import json,sys,re
+hdr=open(sys.argv[1]).read()
+m=re.search(r"^authorization:\s*Bearer\s+(.+)$",hdr,re.I|re.M)
+print(m.group(1).strip() if m else json.load(open(sys.argv[2])).get("token",""))' "$LOGIN_HDR" "$LOGIN_BODY")"
+rm -f "$LOGIN_HDR" "$LOGIN_BODY"
+[ -n "$JWT" ] || { echo "❌ Token JWT ausente no login"; exit 1; }
+echo "✓ JWT obtido com sucesso"
+
+echo "==> [4/8] Catálogo dinâmico de conectores"
+CONN_JSON="$(curl -fsS -H "Authorization: Bearer ${JWT}" "${BASE_URL}/api/v1/connectors")"
+python3 -c 'import json,sys; missing={"webhook","supabase","slack","salesforce","sap"}-{c["key"] for c in json.loads(sys.argv[1])}; assert not missing, f"Ausentes: {missing}"' "$CONN_JSON"
+echo "✓ 5 conectores registrados"
+
+echo "==> [5/8] Projeto + Receiver HTTP isolado na rede Compose"
+PROJ_RESP="$(curl -fsS -X POST "${BASE_URL}/api/v1/projects" \
+  -H "Authorization: Bearer ${JWT}" -H "Content-Type: application/json" \
+  -d '{"project":{"name":"Self-Hosted Smoke Store"}}')"
+read -r PROJECT_ID API_KEY < <(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["id"], d["api_key"])' "$PROJ_RESP")
+
+docker run -d --name "$RECEIVER_NAME" --network "${COMPOSE_PROJECT_NAME}_default" --entrypoint ruby "$IMAGE_NAME" \
+  -rsocket -rjson -e '
+    server = TCPServer.new("0.0.0.0", 4567)
+    loop do
+      sock = server.accept
+      req = sock.gets or next(sock.close)
+      method, path, _ = req.split(" ", 3)
+      headers = {}
+      while (line = sock.gets) && !line.strip.empty?
+        k, v = line.split(":", 2)
+        headers[k.strip.downcase] = v.strip if k && v
+      end
+      body = (len = headers["content-length"].to_i) > 0 ? sock.read(len) : ""
+      File.write("/tmp/received.json", JSON.generate({ method: method, path: path, headers: headers, body: body })) if method == "POST"
+      resp = method == "POST" ? "{\"received\":true}" : "{\"ok\":true}"
+      sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{resp.bytesize}\r\nConnection: close\r\n\r\n#{resp}")
+      sock.close
+    end' >/dev/null
+sleep 1
+
+echo "==> [6/8] Conector criptografado, mascaramento e handshake ativo"
+INT_RESP="$(curl -fsS -X POST "${BASE_URL}/api/v1/integrations" \
+  -H "Authorization: Bearer ${JWT}" -H "Content-Type: application/json" \
+  -d "{\"integration\":{\"project_id\":\"${PROJECT_ID}\",\"name\":\"Smoke Receiver\",\"system_type\":\"webhook\",\"credentials\":{\"url\":\"http://${RECEIVER_NAME}:4567/orders\",\"http_method\":\"POST\",\"signing_secret\":\"${HMAC_SECRET}\"}}}")"
+INT_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["credentials"]["signing_secret"]=="••••••••"; print(d["id"])' "$INT_RESP")"
+TEST_RESP="$(curl -fsS -X POST "${BASE_URL}/api/v1/integrations/${INT_ID}/test" -H "Authorization: Bearer ${JWT}")"
+python3 -c 'import json,sys; assert json.loads(sys.argv[1])["success"] is True' "$TEST_RESP"
+echo "✓ Conector criado, segredo mascarado e teste de conexão OK"
+
+echo "==> [7/8] Mapeamento JSONB, ingestão (202) e idempotência (409)"
+curl -fsS -X POST "${BASE_URL}/api/v1/mappings" \
+  -H "Authorization: Bearer ${JWT}" -H "Content-Type: application/json" \
+  -d "{\"mapping\":{\"integration_id\":\"${INT_ID}\",\"name\":\"Smoke Map\",\"event_type\":\"order.paid\",\"rules\":{\"target_object\":\"orders\",\"fields\":[{\"source\":\"data.id\",\"target\":\"external_id\"},{\"source\":\"data.status\",\"target\":\"status\",\"transform\":\"UPPERCASE\"}]}}}" >/dev/null
+
+EVT_PAYLOAD='{"event":{"external_id":"smoke_evt_001","event_type":"order.paid","payload":{"data":{"id":"ORD-SMOKE-1","status":"paid"}}}}'
+c1="$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/events" -H "X-API-KEY: ${API_KEY}" -H "Content-Type: application/json" -d "$EVT_PAYLOAD")"
+assert_status "$c1" "202" "Ingestão inicial"
+c2="$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/events" -H "X-API-KEY: ${API_KEY}" -H "Content-Type: application/json" -d "$EVT_PAYLOAD")"
+assert_status "$c2" "409" "Idempotência duplicada"
+
+echo "==> [8/8] Processamento Solid Queue, HMAC-SHA256 e AuditLog"
+EVENT_ID=""
+for _ in $(seq 1 30); do
+  EVTS="$(curl -fsS -H "Authorization: Bearer ${JWT}" "${BASE_URL}/api/v1/events?event_type=order.paid")"
+  EVENT_ID="$(python3 -c 'import json,sys; print(next((e["id"] for e in json.loads(sys.argv[1]).get("data",[]) if e["external_id"]=="smoke_evt_001" and e["status"]=="SUCCESS"),""))' "$EVTS")"
+  [ -n "$EVENT_ID" ] && break
+  sleep 1
+done
+[ -n "$EVENT_ID" ] || { echo "❌ Timeout aguardando worker concluir smoke_evt_001"; exit 1; }
+
+RECEIVED="$(docker exec "$RECEIVER_NAME" cat /tmp/received.json)"
+python3 -c 'import json,hmac,hashlib,sys
+rec=json.loads(sys.argv[1]); secret=sys.argv[2].encode()
+payload=json.loads(rec["body"])
+assert payload=={"external_id":"ORD-SMOKE-1","status":"PAID"}, f"Payload inesperado: {payload}"
+expected="sha256="+hmac.new(secret,rec["body"].encode(),hashlib.sha256).hexdigest()
+got=rec["headers"].get("x-hub-signature-256")
+assert hmac.compare_digest(got or "", expected), f"HMAC inválido: {got}"' "$RECEIVED" "$HMAC_SECRET"
+
+AUDIT="$(curl -fsS -H "Authorization: Bearer ${JWT}" "${BASE_URL}/api/v1/audit_logs")"
+python3 -c 'import json,sys; logs=json.loads(sys.argv[1]); assert any(l.get("event_id")==sys.argv[2] and l.get("action")=="event_processed" for l in logs)' "$AUDIT" "$EVENT_ID"
+echo -e "\n🎉 Smoke test self-hosted concluído com sucesso! Stack 100% autônoma verificada."

@@ -1,20 +1,17 @@
-# PostgreSQL via Supabase
+# PostgreSQL self-hosted via Docker Compose (ou serviço externo via DATABASE_URL)
 #
 # Credenciais carregadas exclusivamente via variáveis de ambiente.
 # Nunca commitar credenciais reais neste arquivo.
 #
-# Para desenvolvimento: copie .env.example → .env e preencha com os valores
-# do projeto "database_dev" no dashboard Supabase:
-#   Settings → Database → Connection string (Transaction mode - porta 6543)
-#
-# Para produção: configure as ENV vars na plataforma de deploy (Kamal / Docker).
+# Para desenvolvimento local: docker compose -f docker-compose.dev.yml up -d
+# Para produção self-hosted: docker compose up -d --build (serviço `db` incluído)
 
 default: &default
   adapter: postgresql
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
-  prepared_statements: false # Obrigatório para Supabase Transaction Pooler (PgBouncer porta 6543)
-  advisory_locks: false # Desativa advisory locks incompatíveis com PgBouncer Transaction Mode
+  prepared_statements: <%= ENV.fetch("DB_PREPARED_STATEMENTS", "true") %>
+  advisory_locks: <%= ENV.fetch("DB_ADVISORY_LOCKS", "true") %>
 
 development:
   <<: *default

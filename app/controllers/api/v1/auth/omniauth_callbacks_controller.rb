@@ -45,7 +45,7 @@ module Api
                                 nil
                               end
           end
-          target_frontend ||= ENV["FRONTEND_URL"].presence || "https://plataform-integration.vercel.app"
+          target_frontend ||= ENV["FRONTEND_URL"].presence || "http://localhost:3001"
 
           redirect_to "#{target_frontend}?token=#{token}&onboarding_required=#{!onboarding_done}", allow_other_host: true
         end

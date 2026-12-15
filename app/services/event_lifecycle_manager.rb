@@ -1,18 +1,20 @@
 # app/services/event_lifecycle_manager.rb
 class EventLifecycleManager
-  VALID_STATUSES = %w[SUCCESS FAILED].freeze
+  VALID_STATUSES = %w[SUCCESS FAILED DEAD_LETTER].freeze
 
   def self.finalize!(event, status, message: nil, metadata: {})
     clean_status = status.to_s.upcase.strip
 
     unless VALID_STATUSES.include?(clean_status)
-      raise ArgumentError, "Status de finalização inválido: '#{status}'. Use SUCCESS ou FAILED."
+      raise ArgumentError, "Status de finalização inválido: '#{status}'. Use SUCCESS, FAILED ou DEAD_LETTER."
     end
 
     # 🛡️ Garantia de Atomicidade: Rollback se a auditoria quebrar
     ActiveRecord::Base.transaction do
       # 1. Atualiza o status do evento principal
-      event.update!(status: clean_status)
+      event_attrs = { status: clean_status }
+      event_attrs[:dead_lettered_at] = Time.current if clean_status == "DEAD_LETTER"
+      event.update!(event_attrs)
 
       # 2. Resgata a mensagem destinada ao campo obrigatório 'details'
       log_message = message || "Evento processado com o estado final: #{clean_status}."
@@ -21,7 +23,7 @@ class EventLifecycleManager
       attributes = {
         event_id: event.id,
         customer_id: event.project&.customer_id,
-        action: "event_processed",
+        action: clean_status == "DEAD_LETTER" ? "event_dead_lettered" : "event_processed",
         details: log_message
       }
 
