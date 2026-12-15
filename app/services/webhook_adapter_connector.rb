@@ -48,7 +48,7 @@ class WebhookAdapterConnector < BaseConnector
   # @raise [StandardError] se o método HTTP for inválido ou a resposta não for 2xx
   def execute_delivery
     target_url = credentials["url"].presence || DEFAULT_FALLBACK_URL
-    uri = URI.parse(target_url)
+    uri = OutboundUrlGuard.validate!(target_url)
 
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl      = (uri.scheme == "https")
@@ -90,7 +90,7 @@ class WebhookAdapterConnector < BaseConnector
       }
     end
 
-    uri = URI.parse(target_url)
+    uri = OutboundUrlGuard.validate!(target_url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
     http.open_timeout = 5

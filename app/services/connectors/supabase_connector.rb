@@ -66,7 +66,7 @@ module Connectors
         endpoint = "#{endpoint}?on_conflict=#{URI.encode_www_form_component(config[:on_conflict])}"
       end
 
-      uri = URI.parse(endpoint)
+      uri = OutboundUrlGuard.validate!(endpoint)
       http = build_http(uri)
 
       request = Net::HTTP::Post.new(uri.request_uri)
@@ -92,7 +92,7 @@ module Connectors
     def perform_connection_test
       config = validated_config!
       endpoint = "#{config[:project_url]}/rest/v1/#{config[:table]}?select=*&limit=1"
-      uri = URI.parse(endpoint)
+      uri = OutboundUrlGuard.validate!(endpoint)
       http = build_http(uri)
 
       request = Net::HTTP::Get.new(uri.request_uri)

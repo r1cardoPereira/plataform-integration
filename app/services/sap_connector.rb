@@ -67,7 +67,7 @@ class SapConnector < BaseConnector
   def perform_connection_test
     target_url = credentials["base_url"].presence || credentials["url"].presence
     if target_url.present?
-      uri = URI.parse(target_url)
+      uri = OutboundUrlGuard.validate!(target_url)
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = (uri.scheme == "https")
       http.open_timeout = 5
@@ -112,7 +112,7 @@ class SapConnector < BaseConnector
     csrf_data = fetch_sap_csrf_token(base_url, username, password)
 
     # 2. Enviar o Payload Real (Chamada POST) com os tokens anexados
-    uri = URI.parse("#{base_url.chomp('/')}/#{service_endpoint}")
+    uri = OutboundUrlGuard.validate!("#{base_url.chomp('/')}/#{service_endpoint}")
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
     http.read_timeout = 7
@@ -139,7 +139,7 @@ class SapConnector < BaseConnector
 
   # Realiza o handshake com o SAP para extrair o token de validação do cabeçalho
   def fetch_sap_csrf_token(base_url, username, password)
-    uri = URI.parse(base_url.chomp("/"))
+    uri = OutboundUrlGuard.validate!(base_url.chomp("/"))
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
 

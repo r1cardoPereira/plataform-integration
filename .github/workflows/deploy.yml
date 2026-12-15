@@ -115,6 +115,9 @@ jobs:
             echo "🔄 5. Subindo contêineres com a imagem do GHCR (--no-build)..."
             docker compose up -d --no-build --remove-orphans
 
+            echo "🌐 5.1. Recriando Nginx para montar config/nginx/app.conf atualizado..."
+            docker compose up -d --no-build --force-recreate nginx
+
             echo "🗄️ 6. Executando migrações..."
             docker compose exec -T web bin/rails db:migrate
 
