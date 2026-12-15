@@ -27,6 +27,9 @@ class Api::V1::IntegrationsController < Api::V1::AdminBaseController
       system_type: integration_params[:system_type],
       active:      integration_params.fetch(:active, true)
     )
+    integration.max_retries = integration_params[:max_retries] if integration_params.key?(:max_retries)
+    integration.retry_backoff_seconds = integration_params[:retry_backoff_seconds] if integration_params.key?(:retry_backoff_seconds)
+    integration.dlq_webhook_url = integration_params[:dlq_webhook_url] if integration_params.key?(:dlq_webhook_url)
     integration.credentials = integration_params[:credentials].to_unsafe_h if integration_params[:credentials].present?
     sync_oauth_columns(integration)
 
@@ -41,9 +44,12 @@ class Api::V1::IntegrationsController < Api::V1::AdminBaseController
   # PATCH /api/v1/integrations/:id
   def update
     attrs = {}
-    attrs[:name]        = integration_params[:name]        if integration_params.key?(:name)
-    attrs[:active]      = integration_params[:active]      if integration_params.key?(:active)
-    attrs[:system_type] = integration_params[:system_type] if integration_params.key?(:system_type)
+    attrs[:name]                  = integration_params[:name]                  if integration_params.key?(:name)
+    attrs[:active]                = integration_params[:active]                if integration_params.key?(:active)
+    attrs[:system_type]           = integration_params[:system_type]           if integration_params.key?(:system_type)
+    attrs[:max_retries]           = integration_params[:max_retries]           if integration_params.key?(:max_retries)
+    attrs[:retry_backoff_seconds] = integration_params[:retry_backoff_seconds] if integration_params.key?(:retry_backoff_seconds)
+    attrs[:dlq_webhook_url]       = integration_params[:dlq_webhook_url]       if integration_params.key?(:dlq_webhook_url)
 
     if integration_params[:credentials].present?
       target_type = attrs[:system_type] || @integration.system_type
@@ -103,19 +109,31 @@ class Api::V1::IntegrationsController < Api::V1::AdminBaseController
   end
 
   def integration_params
-    params.require(:integration).permit(:name, :system_type, :project_id, :active, credentials: {})
+    params.require(:integration).permit(
+      :name,
+      :system_type,
+      :project_id,
+      :active,
+      :max_retries,
+      :retry_backoff_seconds,
+      :dlq_webhook_url,
+      credentials: {}
+    )
   end
 
   def serialize_integration(integration)
     {
-      id:          integration.id,
-      name:        integration.name,
-      system_type: integration.system_type,
-      active:      integration.active,
-      project_id:  integration.project_id,
-      credentials: ConnectorRegistry.mask_credentials(integration.system_type, integration.credentials || {}),
-      created_at:  integration.created_at,
-      updated_at:  integration.updated_at
+      id:                    integration.id,
+      name:                  integration.name,
+      system_type:           integration.system_type,
+      active:                integration.active,
+      project_id:            integration.project_id,
+      max_retries:           integration.max_retries,
+      retry_backoff_seconds: integration.retry_backoff_seconds,
+      dlq_webhook_url:       integration.dlq_webhook_url,
+      credentials:           ConnectorRegistry.mask_credentials(integration.system_type, integration.credentials || {}),
+      created_at:            integration.created_at,
+      updated_at:            integration.updated_at
     }
   end
 

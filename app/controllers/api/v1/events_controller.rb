@@ -49,12 +49,12 @@ class Api::V1::EventsController < ActionController::API
     event = scoped_event(params[:id])
     return render json: { error: "Evento não encontrado." }, status: :not_found unless event
 
-    unless event.status == "FAILED"
-      return render json: { error: "Apenas eventos com status FAILED podem ser reprocessados." },
+    unless event.retryable?
+      return render json: { error: "Apenas eventos com status FAILED ou DEAD_LETTER podem ser reprocessados." },
                     status: :unprocessable_entity
     end
 
-    event.update!(status: "PENDING")
+    event.update!(status: "PENDING", retry_count: 0, dead_lettered_at: nil)
     ProcessEventJob.perform_later(event.id)
 
     render json: { message: "Evento enfileirado para reprocessamento.", event_id: event.id }
@@ -131,13 +131,15 @@ class Api::V1::EventsController < ActionController::API
 
   def serialize_event(event)
     {
-      id:          event.id,
-      external_id: event.external_id,
-      event_type:  event.event_type,
-      status:      event.status,
-      project_id:  event.project_id,
-      created_at:  event.created_at,
-      updated_at:  event.updated_at
+      id:               event.id,
+      external_id:      event.external_id,
+      event_type:       event.event_type,
+      status:           event.status,
+      retry_count:      event.retry_count,
+      dead_lettered_at: event.dead_lettered_at,
+      project_id:       event.project_id,
+      created_at:       event.created_at,
+      updated_at:       event.updated_at
     }
   end
 end

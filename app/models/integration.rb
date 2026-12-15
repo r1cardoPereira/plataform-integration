@@ -14,6 +14,11 @@ class Integration < ApplicationRecord
   validates :name, presence: true
   validates :system_type, presence: true, inclusion: { in: ->(_) { ConnectorRegistry.keys } }
   validates :auth_type, presence: true, inclusion: { in: AUTH_TYPES }
+  validates :max_retries, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 10 }
+  validates :retry_backoff_seconds, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 3600 }
+  validates :dlq_webhook_url,
+            format: { with: URI::DEFAULT_PARSER.make_regexp(%w[http https]), message: "deve ser uma URL HTTP(S) válida" },
+            allow_blank: true
 
   def oauth2?
     auth_type == "oauth2"

@@ -2,6 +2,8 @@
 require 'rails_helper'
 
 RSpec.describe ProcessEventJob, type: :job do
+  include ActiveJob::TestHelper
+
   let(:customer) { Customer.create!(name: 'Empresa Teste', slug: 'empresa-teste') }
   let(:project) { Project.create!(name: 'Projeto Ingestão', customer: customer) }
 
@@ -119,6 +121,78 @@ RSpec.describe ProcessEventJob, type: :job do
 
         expect(event.reload.status).to eq('SUCCESS')
         expect(event.jobs.where(status: 'success').count).to eq(2)
+      end
+    end
+
+    context 'quando o conector configura max_retries e DLQ webhook' do
+      around do |example|
+        prev_adapter = ActiveJob::Base.queue_adapter
+        ActiveJob::Base.queue_adapter = :test
+        clear_enqueued_jobs
+        example.run
+      ensure
+        clear_enqueued_jobs
+        ActiveJob::Base.queue_adapter = prev_adapter
+      end
+
+      let(:webhook_integration) do
+        Integration.create!(
+          project: project,
+          name: 'Webhook Resiliente',
+          system_type: 'webhook',
+          max_retries: 2,
+          retry_backoff_seconds: 15,
+          dlq_webhook_url: 'https://ops.example.com/dlq',
+          credentials: { 'url' => 'https://dest.example.com/hook', 'http_method' => 'POST' }
+        )
+      end
+
+      before do
+        Mapping.create!(
+          integration: webhook_integration,
+          name: 'Delivery -> Webhook',
+          event_type: 'delivery_completed',
+          rules: {
+            'target_object' => 'orders',
+            'fields' => [ { 'source' => 'order_id', 'target' => 'order_id' } ]
+          }
+        )
+        stub_request(:post, 'https://dest.example.com/hook').to_return(status: 503, body: 'unavailable')
+      end
+
+      it 'agenda retry com backoff exponencial nas primeiras tentativas e grava AuditLog' do
+        ProcessEventJob.perform_now(event.id)
+
+        expect(event.reload.status).to eq('PENDING')
+        expect(event.retry_count).to eq(1)
+        expect(AuditLog.last.action).to eq('event_retry_scheduled')
+        expect(enqueued_jobs.last[:job]).to eq(ProcessEventJob)
+
+        ProcessEventJob.perform_now(event.id)
+        expect(event.reload.retry_count).to eq(2)
+        expect(enqueued_jobs.size).to eq(2)
+      end
+
+      it 'move para DEAD_LETTER ao esgotar max_retries e dispara alerta para dlq_webhook_url' do
+        event.update!(retry_count: 2)
+        dlq_stub = stub_request(:post, 'https://ops.example.com/dlq').to_return(status: 200, body: 'ok')
+
+        ProcessEventJob.perform_now(event.id)
+
+        event.reload
+        expect(event.status).to eq('DEAD_LETTER')
+        expect(event.dead_lettered_at).to be_present
+        expect(AuditLog.last.action).to eq('event_dead_lettered')
+        expect(dlq_stub).to have_been_requested.once
+      end
+
+      it 'mantém status FAILED imediato quando max_retries é zero (padrão legado)' do
+        webhook_integration.update!(max_retries: 0)
+
+        ProcessEventJob.perform_now(event.id)
+
+        expect(event.reload.status).to eq('FAILED')
+        expect(event.dead_lettered_at).to be_nil
       end
     end
   end

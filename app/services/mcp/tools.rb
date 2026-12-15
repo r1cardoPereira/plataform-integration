@@ -28,11 +28,11 @@ module Mcp
       {
         name:           "list_events",
         required_scope: "events:read",
-        description:    "Lista eventos ingeridos pelo tenant filtrando por status (PENDING, PROCESSING, SUCCESS, FAILED) ou event_type.",
+        description:    "Lista eventos ingeridos pelo tenant filtrando por status (PENDING, PROCESSING, SUCCESS, FAILED, DEAD_LETTER) ou event_type.",
         inputSchema:    {
           type:       "object",
           properties: {
-            status:     { type: "string", enum: %w[PENDING PROCESSING SUCCESS FAILED] },
+            status:     { type: "string", enum: %w[PENDING PROCESSING SUCCESS FAILED DEAD_LETTER] },
             event_type: { type: "string" },
             limit:      { type: "integer", minimum: 1, maximum: 50 }
           }
@@ -185,9 +185,9 @@ module Mcp
     def execute_retry_event(args)
       event = scoped_event(args["event_id"])
       raise NotFoundError, "Evento não encontrado neste tenant." unless event
-      raise InvalidStateError, "Apenas eventos FAILED podem ser reprocessados (atual: #{event.status})." unless event.status == "FAILED"
+      raise InvalidStateError, "Apenas eventos FAILED ou DEAD_LETTER podem ser reprocessados (atual: #{event.status})." unless event.retryable?
 
-      event.update!(status: "PENDING")
+      event.update!(status: "PENDING", retry_count: 0, dead_lettered_at: nil)
       ProcessEventJob.perform_later(event.id)
 
       AuditLog.create!(
@@ -212,12 +212,14 @@ module Mcp
 
     def serialize_event(event)
       {
-        id:          event.id,
-        external_id: event.external_id,
-        event_type:  event.event_type,
-        status:      event.status,
-        project_id:  event.project_id,
-        created_at:  event.created_at
+        id:               event.id,
+        external_id:      event.external_id,
+        event_type:       event.event_type,
+        status:           event.status,
+        retry_count:      event.retry_count,
+        dead_lettered_at: event.dead_lettered_at,
+        project_id:       event.project_id,
+        created_at:       event.created_at
       }
     end
   end
