@@ -79,6 +79,28 @@ sequenceDiagram
 - **`refresh_token` (App Client):** renovação automática de `access_token` via `grant_type=refresh_token` em respostas `401`.
 - **`username_password` (SOAP / Password Grant):** login via SOAP (`/services/Soap/u/57.0`) quando sem `client_id` ou OAuth2 `grant_type=password`.
 
+### 3.3 MCP Streamable HTTP Server & Governança de Agentes IA (`AgentToken`)
+
+```mermaid
+sequenceDiagram
+    participant Agent as Agente IA (Claude / Cursor / Antigravity)
+    participant Ctrl as Api::V1::McpController
+    participant Auth as AgentToken (SHA-256 PAT)
+    participant Srv as Mcp::Server / Mcp::Tools
+    participant DB as PostgreSQL (Scope + AuditLog)
+
+    Agent->>Ctrl: POST /api/v1/mcp (Bearer pi_mcp_...)
+    Ctrl->>Auth: authenticate(raw) via secure_compare + active?
+    Auth-->>Ctrl: AgentToken (customer_id + scopes)
+    Ctrl->>Srv: handle(JSON-RPC 2.0)
+    Srv->>DB: Executa tool escopada + grava AuditLog (event_id opcional)
+    Srv-->>Agent: 200 JSON-RPC result (-32001 / -32003 / -32602 em falhas)
+```
+
+- **PAT de exibição única:** `AgentToken.generate_for!` grava apenas `token_digest` (SHA-256) e `token_prefix`; tokens revogados ou expirados falham com HTTP `401` (`-32001`).
+- **Least Privilege:** `tools/list` retorna apenas tools compatíveis com `agent_token.scopes`; `tools/call` fora do escopo retorna erro JSON-RPC `-32003`.
+- **Auditoria & Throttle:** `agent_token_created`, `agent_token_revoked`, `mcp_test_connector` e `mcp_retry_event` ficam registrados em `AuditLog`; `Rack::Attack` aplica `mcp/ip` (`60 req/min`).
+
 ---
 
 ## 4. Esteira de CI/CD & Zero-Disk Secrets
@@ -90,10 +112,11 @@ graph TD
     subgraph CI_Stage ["Integração Contínua (.github/workflows/ci.yml)"]
         CI --> Scan["scan_ruby: Brakeman + Bundler Audit"]
         CI --> Lint["lint: RuboCop Rails Omakase"]
-        CI --> Test["test: RSpec (169 specs + Postgres)"]
+        CI --> Test["test: RSpec (179 specs + Postgres)"]
+        CI --> Smoke["self_hosted_smoke: ./bin/smoke_self_hosted (Clean-Room Compose)"]
     end
 
-    Scan & Lint & Test -->|Sucesso na main| CD["GitHub Actions: CD (.github/workflows/deploy.yml)"]
+    Scan & Lint & Test & Smoke -->|Sucesso na main| CD["GitHub Actions: CD (.github/workflows/deploy.yml)"]
 
     subgraph CD_Stage ["Implantação Contínua"]
         CD --> Build["1. Build & Push GHCR\nghcr.io/r1cardopereira/plataform-integration:latest"]

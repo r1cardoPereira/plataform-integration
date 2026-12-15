@@ -23,10 +23,15 @@
 |---|---|
 | ![Conexões de Saída](docs/screenshots/04-connectors-list.png) | ![Fluxos de Autenticação Salesforce](docs/screenshots/05-salesforce-auth-flows.png) |
 
-### Observabilidade & Contrato OpenAPI (Swagger)
+### Observabilidade, Simulador & Contrato OpenAPI
 | Dashboard & Métricas | Swagger / OpenAPI 3.0 (`/api-docs`) |
 |---|---|
 | ![Dashboard e Métricas](docs/screenshots/07-dashboard-metrics.png) | ![Swagger UI](docs/screenshots/08-swagger-openapi.png) |
+
+### Simulador de Eventos na UI & MCP Server (Agentes IA)
+| Simulador de Eventos (`202` + `409` Idempotência) | Agentes IA — MCP Server (`pi_mcp_...`) |
+|---|---|
+| ![Simulador de Eventos](docs/screenshots/09-event-simulator-409.png) | ![Agentes IA MCP](docs/screenshots/10-mcp-agent-tokens.png) |
 
 ---
 
@@ -128,44 +133,142 @@ end
 
 ---
 
-## Quickstart Local (Desenvolvimento em 1 Comando)
+## MCP Server para Agentes de IA (`POST /api/v1/mcp`)
 
-Pré-requisitos: **Docker** e **Docker Compose**.
+O hub expõe nativamente um servidor **MCP (Model Context Protocol) Streamable HTTP** (`JSON-RPC 2.0`) para que agentes como **Claude Desktop**, **Cursor** ou **Antigravity** inspecionem eventos, validem conectores e executem retry com governança multi-tenant.
+
+```mermaid
+sequenceDiagram
+    participant Agent as Agente IA (Claude / Cursor / Antigravity)
+    participant MCP as POST /api/v1/mcp (Mcp::Server)
+    participant Tools as Mcp::Tools (Tenant Scope)
+    participant Audit as Solid Queue & AuditLog
+
+    Agent->>MCP: Authorization: Bearer pi_mcp_... (initialize / tools/list)
+    MCP-->>Agent: Somente tools permitidas pelos escopos do AgentToken
+    Agent->>MCP: tools/call retry_event (event_id)
+    MCP->>Tools: Verifica escopo events:retry + customer_id
+    Tools->>Audit: ProcessEventJob.perform_later + AuditLog (mcp_retry_event)
+    MCP-->>Agent: Resultado JSON-RPC 2.0
+```
+
+| Tool MCP | Escopo obrigatório | O que faz | AuditLog |
+|---|---|---|---|
+| `list_connectors` | `connectors:read` | Lista catálogo suportado e conectores do tenant com segredos mascarados | — |
+| `test_connector` | `connectors:test` | Executa handshake ativo de conectividade em uma integração do tenant | `mcp_test_connector` |
+| `list_events` | `events:read` | Lista eventos filtrando por `status` ou `event_type` (limite `1..50`) | — |
+| `inspect_event` | `events:read` | Retorna payload JSON completo e histórico de jobs/despachos | — |
+| `retry_event` | `events:retry` | Re-enfileira evento `FAILED` no Solid Queue atribuindo o agente | `mcp_retry_event` |
+
+### Conectar um Cliente MCP
+
+1. No painel web, acesse **08 Agentes IA (MCP)** (`/mcp-tokens`), clique em **Novo Token MCP**, selecione os escopos e copie o segredo `pi_mcp_...` (exibição única — o servidor grava apenas o hash **SHA-256**).
+2. Adicione ao `mcp.json` / `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "platform-integration": {
+      "url": "http://localhost:3000/api/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer pi_mcp_SEU_TOKEN_AQUI"
+      }
+    }
+  }
+}
+```
+
+3. Valide o handshake direto no terminal:
 
 ```bash
+curl -X POST http://localhost:3000/api/v1/mcp \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer pi_mcp_SEU_TOKEN_AQUI" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+---
+
+## Passo a Passo Completo — Rodar Localmente (Full-Stack Self-Hosted)
+
+Pré-requisitos: **Git**, **Docker + Docker Compose** e **Node.js 22+** (apenas para o frontend). Nenhuma conta em nuvem externa ou banco pago é necessária.
+
+### Passo 1 — Subir a API Backend + PostgreSQL 16 + Solid Queue
+
+```bash
+git clone https://github.com/r1cardoPereira/plataform-integration.git
+cd plataform-integration
 docker compose -f docker-compose.dev.yml up -d --build
 docker compose -f docker-compose.dev.yml exec web bin/rails db:prepare db:seed
 ```
 
-Endpoints locais:
+Endpoints locais do backend:
 - **API Base:** `http://localhost:3000`
 - **Swagger / OpenAPI UI:** `http://localhost:3000/api-docs`
 - **Healthcheck:** `http://localhost:3000/up`
+- **MCP Streamable HTTP:** `POST http://localhost:3000/api/v1/mcp`
 
 Contas demo provisionadas pelo `db:seed` (apenas em `development` ou quando `ALLOW_DEMO_SEED=true`):
 - **Admin Tenant (`Acme Engineering`):** `dev@hub.dev` / `password123`
 - **Master Admin:** `admin@hub.com` / `password123`
 - **Operador Regular:** `carlos@xpto.com` / `password123`
 
-### Teste de ingestão via `cURL`
+### Passo 2 — Subir o Control Plane (Frontend React 19)
+
+```bash
+git clone https://github.com/r1cardoPereira/plataform-integration-frontend.git
+cd plataform-integration-frontend
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+*(Dica Linux)* Se atingir limite de file watchers (`EMFILE`) com `npm run dev`, rode o bundle de preview:
+
+```bash
+VITE_API_URL=http://localhost:3000 npm run build && npx vite preview --port 3001 --strictPort
+```
+
+Acesse `http://localhost:3001`.
+
+### Passo 3 — Testar o Pipeline em 30 Segundos (Sem Terminal ou via `cURL`)
+
+1. Faça login com `dev@hub.dev` / `password123`.
+2. Em **01 Projetos & API Keys**, clique em **Simular Evento** no projeto `E-commerce Events Hub`.
+3. Dispare o evento uma vez (`HTTP 202 — Aceito na fila`) e acompanhe o processamento do Solid Queue; dispare uma segunda vez mantendo o mesmo `external_id` para ver a trava de idempotência (`HTTP 409 — Conflito`).
+4. *(Opcional)* Teste o MCP abrindo **08 Agentes IA (MCP)** e gerando um token `pi_mcp_...`.
+
+Ou envie direto via `cURL`:
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/events \
   -H "Content-Type: application/json" \
   -H "X-API-KEY: <API_KEY_DO_PROJETO>" \
   -d '{
-    "external_id": "evt_demo_001",
-    "event_type": "order.paid",
-    "payload": {
-      "data": {
-        "id": "ORD-2026-001",
-        "status": "paid",
-        "amount": 49900,
-        "customer": { "email": "cto@acme.dev" }
+    "event": {
+      "external_id": "evt_demo_001",
+      "event_type": "order.paid",
+      "payload": {
+        "data": {
+          "id": "ORD-2026-001",
+          "status": "paid",
+          "amount": 49900,
+          "customer": { "email": "cto@acme.dev" }
+        }
       }
     }
   }'
 ```
+
+### Passo 4 — Validação Clean-Room Self-Hosted (CI Local em 1 Comando)
+
+Antes de abrir qualquer repositório ou fazer deploy, valide que o projeto sobe **do zero** com volume `postgres:16-alpine` vazio, `redis`, `web`, `worker` e `nginx`, sem acesso à internet externa:
+
+```bash
+./bin/smoke_self_hosted
+```
+
+O script cria containers efêmeros em portas isoladas e verifica 8 etapas reais: `db:prepare` em banco vazio, Nginx `/up` (`200`), OpenAPI (`200`), blocklist `/mock_receiver` em produção (`403`), `db:seed` + login JWT, catálogo de 5 conectores, handshake ativo e entrega assíncrona no Solid Queue com assinatura **HMAC-SHA256** (`X-Hub-Signature-256`) e `AuditLog`.
 
 ---
 
@@ -175,11 +278,23 @@ O [`docker-compose.yml`](docker-compose.yml) sobe a stack completa de produção
 
 ```bash
 cp .env.example .env
-# Preencha POSTGRES_PASSWORD, SECRET_KEY_BASE, AR_ENCRYPTION_* e URLs de produção
+
+# Gere segredos criptográficos fortes (copie as saídas para o .env):
+openssl rand -hex 24   # POSTGRES_PASSWORD (apenas [A-Za-z0-9_-])
+openssl rand -hex 64   # SECRET_KEY_BASE
+openssl rand -hex 16   # AR_ENCRYPTION_PRIMARY_KEY
+openssl rand -hex 16   # AR_ENCRYPTION_DETERMINISTIC_KEY
+openssl rand -hex 16   # AR_ENCRYPTION_KEY_DERIVATION_SALT
+
 docker compose up -d --build
 ```
 
 Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automaticamente (criando bancos/tabelas `primary`, `cache`, `queue` e `cable`) antes de liberar o healthcheck `/up` para o `worker` e o `nginx`.
+
+> **Checklist de Produção Contínua:**
+> 1. **HTTPS / TLS:** o [`config/nginx/app.conf`](config/nginx/app.conf) escuta HTTP na porta `80`; em produção, termine TLS à frente via Cloudflare Proxy, Caddy, Certbot ou Load Balancer.
+> 2. **Backup do Banco:** `postgres_data` persiste no host Docker; configure snapshots ou `pg_dump` agendado (ou informe `DATABASE_URL` apontando para Postgres gerenciado).
+> 3. **Retenção:** ajuste `DATA_RETENTION_DAYS` (padrão `30` dias) para controlar a limpeza automática de eventos finalizados pelo `DataRetentionJob`.
 
 ### Principais Variáveis de Ambiente
 
@@ -193,6 +308,7 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 | `AR_ENCRYPTION_DETERMINISTIC_KEY` | Sim | Chave determinística `ActiveRecord::Encryption`. |
 | `AR_ENCRYPTION_KEY_DERIVATION_SALT` | Sim | Salt de derivação `ActiveRecord::Encryption`. |
 | `FRONTEND_URL` | Sim | URL HTTPS pública do frontend (callbacks OAuth). |
+| `API_URL` | Não | URL pública da API (usada pelo OmniAuth; quando omitida, deriva dos headers HTTP do proxy). |
 | `CORS_ORIGINS` | Sim | Origens autorizadas separadas por vírgula (em produção, `localhost` é bloqueado por padrão). |
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login Google. |
 | `GITHUB_CLIENT_ID` / `_SECRET` | Não | OAuth2 Social Login GitHub. |
@@ -205,8 +321,9 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 
 - **Criptografia em repouso:** `ActiveRecord::Encryption` (AES-256-GCM) nas credenciais e tokens OAuth2 das integrações.
 - **Mascaramento de segredos:** campos declarados com `secret: true` retornam `"••••••••"` na API HTTP e são preservados em `PATCH` quando o usuário não envia novo valor.
-- **Rate Limiting & Bloqueios:** `Rack::Attack` apoiado em Redis limita tentativas de login por IP/e-mail e ingestão, além de bloquear `/api/v1/mock_receiver` em produção.
-- **Isolamento estrito:** consultas administrativas sempre escopadas por `current_customer` (`customer_id`), com revogação de JWT via `JwtDenylist`.
+- **Tokens MCP (`AgentToken`):** prefixo `pi_mcp_` persistido apenas em resumo **SHA-256** (`ActiveSupport::SecurityUtils.secure_compare`), escopos mínimos (`events:read`, `events:retry`, `connectors:read`, `connectors:test`), expiração opcional e revogação imediata.
+- **Rate Limiting & Bloqueios:** `Rack::Attack` apoiado em Redis limita tentativas de login por IP/e-mail, ingestão (`200/min`) e chamadas MCP (`mcp/ip`, `60/min`), além de bloquear `/api/v1/mock_receiver` em produção.
+- **Isolamento estrito & Auditoria:** todas as queries administrativas e chamadas MCP são escopadas por `customer_id`, com revogação de JWT via `JwtDenylist` e registro completo em `AuditLog`.
 
 ---
 
@@ -219,7 +336,7 @@ Na inicialização, o serviço `web` executa `./bin/rails db:prepare` automatica
 # Smoke test clean-room self-hosted (Postgres 16 vazio + Redis + Web + Worker + Nginx + HMAC)
 ./bin/smoke_self_hosted
 
-# Suíte RSpec completa (169 specs)
+# Suíte RSpec completa (179 specs · 89,21% cobertura)
 docker compose -f docker-compose.dev.yml exec -T -e RAILS_ENV=test web bundle exec rspec
 
 # Atualizar OpenAPI/Swagger a partir dos specs Rswag
