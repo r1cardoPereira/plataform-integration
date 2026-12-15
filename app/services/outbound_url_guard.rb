@@ -1,5 +1,6 @@
 # app/services/outbound_url_guard.rb
 require "ipaddr"
+require "net/http"
 require "resolv"
 require "uri"
 
@@ -55,21 +56,46 @@ class OutboundUrlGuard
       uri = parse_uri!(raw_url)
       return uri unless enforce
 
+      resolve_pinned_ip!(uri)
+      uri
+    end
+
+    # Constrói cliente Net::HTTP com timeouts e IP pinning contra DNS rebinding (TOCTOU).
+    #
+    # @param raw_url [String] URL de destino validada
+    # @param open_timeout [Integer] timeout de conexão em segundos
+    # @param read_timeout [Integer] timeout de leitura em segundos
+    # @param enforce [Boolean] aplica bloqueio SSRF e fixa `http.ipaddr` no endereço resolvido
+    # @return [Array(URI::HTTP, Net::HTTP)] par URI e cliente HTTP configurado
+    def build_http(raw_url, open_timeout: 5, read_timeout: 5, enforce: enforced?)
+      uri = parse_uri!(raw_url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = (uri.scheme == "https")
+      http.open_timeout = open_timeout
+      http.read_timeout = read_timeout
+
+      if enforce
+        pinned_ip = resolve_pinned_ip!(uri)
+        http.ipaddr = pinned_ip if pinned_ip
+      end
+
+      [ uri, http ]
+    end
+
+    private
+
+    def resolve_pinned_ip!(uri)
       host = normalized_host(uri)
       if BLOCKED_HOST_PATTERNS.any? { |rx| rx.match?(host) }
         raise BlockedUrlError, "Acesso bloqueado por proteção SSRF: host interno não permitido ('#{host}')."
       end
 
       if (literal_ip = parse_ip(host))
-        assert_public_ip!(literal_ip, host)
-        return uri
+        return assert_public_ip!(literal_ip, host).to_s
       end
 
       resolve_and_validate!(host)
-      uri
     end
-
-    private
 
     def parse_uri!(raw_url)
       uri = URI.parse(raw_url.to_s.strip)
@@ -100,12 +126,13 @@ class OutboundUrlGuard
         raise BlockedUrlError, "Acesso bloqueado por proteção SSRF: host '#{host}' não resolveu nenhum endereço IP."
       end
 
-      addresses.each do |addr|
+      validated = addresses.filter_map do |addr|
         ip = parse_ip(addr)
         next unless ip
 
-        assert_public_ip!(ip, host)
+        assert_public_ip!(ip, host).to_s
       end
+      validated.first
     rescue Resolv::ResolvError => e
       raise BlockedUrlError, "Acesso bloqueado por proteção SSRF: falha ao resolver '#{host}' (#{e.message})."
     end
@@ -113,9 +140,11 @@ class OutboundUrlGuard
     def assert_public_ip!(ip, host)
       candidate = ip.ipv4_mapped? ? ip.native : ip
       blocked = BLOCKED_IP_RANGES.any? { |range| range.family == candidate.family && range.include?(candidate) }
-      return unless blocked
+      if blocked
+        raise BlockedUrlError, "Acesso bloqueado por proteção SSRF: host '#{host}' resolve para IP interno ou reservado (#{candidate})."
+      end
 
-      raise BlockedUrlError, "Acesso bloqueado por proteção SSRF: host '#{host}' resolve para IP interno ou reservado (#{candidate})."
+      candidate
     end
   end
 end

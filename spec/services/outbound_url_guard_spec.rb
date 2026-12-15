@@ -112,4 +112,17 @@ RSpec.describe OutboundUrlGuard do
       expect(result[:message]).to match(/SSRF/)
     end
   end
+
+  describe ".build_http" do
+    it "fixa http.ipaddr no IP público validado preservando uri.host para TLS SNI" do
+      allow(Resolv).to receive(:getaddresses).with("hooks.example.com").and_return([ "93.184.216.34" ])
+
+      uri, http = described_class.build_http("https://hooks.example.com/webhook", enforce: true)
+
+      expect(uri.host).to eq("hooks.example.com")
+      expect(http.address).to eq("hooks.example.com")
+      expect(http.ipaddr).to eq("93.184.216.34")
+      expect(http.use_ssl?).to be(true)
+    end
+  end
 end
