@@ -26,6 +26,20 @@ RSpec.describe "API de OAuth2 Enterprise Conectores", type: :request do
     )
   end
 
+  let(:signed_state_for) do
+    ->(integration) {
+      Rails.application.message_verifier(:oauth_integration_state).generate(
+        {
+          integration_id: integration.id,
+          customer_id: integration.project.customer_id,
+          provider: integration.system_type
+        },
+        purpose: :oauth_integration_state,
+        expires_in: 15.minutes
+      )
+    }
+  end
+
   describe "GET /api/v1/integrations/:id/oauth/authorize" do
     it "gera URL de autorização OAuth2 para Salesforce e SAP" do
       get "/api/v1/integrations/#{sf_integration.id}/oauth/authorize", headers: headers
@@ -65,7 +79,7 @@ RSpec.describe "API de OAuth2 Enterprise Conectores", type: :request do
     end
 
     it "troca o código Salesforce por tokens e redireciona com status oauth_success" do
-      state = Base64.strict_encode64({ integration_id: sf_integration.id }.to_json)
+      state = signed_state_for.call(sf_integration)
       stub_request(:post, "https://acme.my.salesforce.com/services/oauth2/token")
         .to_return(
           status: 200,
@@ -80,8 +94,31 @@ RSpec.describe "API de OAuth2 Enterprise Conectores", type: :request do
       expect(sf_integration.oauth_refresh_token).to eq("ref_ok")
     end
 
+    it "rejeita state forjado sem assinatura e state de outro provedor com 400" do
+      forged_state = Base64.strict_encode64({ integration_id: sf_integration.id }.to_json)
+
+      get "/api/v1/integrations/oauth/salesforce/callback", params: { code: "auth_code_1", state: forged_state }
+      expect(response).to have_http_status(:bad_request)
+      expect(sf_integration.reload.oauth_access_token).to be_nil
+
+      sap_state = signed_state_for.call(sap_integration)
+      get "/api/v1/integrations/oauth/salesforce/callback", params: { code: "auth_code_1", state: sap_state }
+      expect(response).to have_http_status(:bad_request)
+    end
+
+    it "bloqueia callback OAuth quando instance_url viola SSRF em produção" do
+      sf_integration.update!(instance_url: "http://169.254.169.254")
+      state = signed_state_for.call(sf_integration)
+      allow(OutboundUrlGuard).to receive(:enforced?).and_return(true)
+
+      get "/api/v1/integrations/oauth/salesforce/callback", params: { code: "auth_code_1", state: state }
+
+      expect(response).to have_http_status(:found)
+      expect(response.headers["Location"]).to include("status=oauth_error")
+    end
+
     it "troca código SAP com sucesso e redireciona com oauth_error quando token falha" do
-      sap_state = Base64.strict_encode64({ integration_id: sap_integration.id }.to_json)
+      sap_state = signed_state_for.call(sap_integration)
       stub_request(:post, "https://sap.acme.com/oauth/token")
         .to_return(status: 200, body: { access_token: "sap_tok", refresh_token: "sap_ref", expires_in: 3600 }.to_json)
 

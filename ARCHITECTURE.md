@@ -112,7 +112,7 @@ graph TD
     subgraph CI_Stage ["Integração Contínua (.github/workflows/ci.yml)"]
         CI --> Scan["scan_ruby: Brakeman + Bundler Audit"]
         CI --> Lint["lint: RuboCop Rails Omakase"]
-        CI --> Test["test: RSpec (179 specs + Postgres)"]
+        CI --> Test["test: RSpec (193+ specs + Postgres)"]
         CI --> Smoke["self_hosted_smoke: ./bin/smoke_self_hosted (Clean-Room Compose)"]
     end
 
@@ -134,6 +134,14 @@ graph TD
 
 ---
 
-## 5. Registros de Decisão Arquitetural (ADRs)
+## 5. Limites Arquiteturais Conhecidos & Trade-offs
+
+- **Granularidade de Retry em Fan-out:** hoje o retry exponencial reexecuta `ProcessEventJob` no nível do `Event`. Quando um `event_type` possui múltiplos conectores e apenas um falha, destinos idempotentes (como Supabase `upsert`) evitam efeitos colaterais; a evolução natural para alta escala é mover o retry para registros individuais de entrega `(event_id, mapping_id)`.
+- **Métricas em Multi-Container (`web` vs `worker`):** os gauges de domínio em `GET /metrics` (`platform_events_total`, `platform_jobs_total`, `platform_integrations_total`) consultam o PostgreSQL e refletem o cluster inteiro; contadores in-memory de `ActiveJob` residem no processo do `worker`, exigindo exportador dedicado/OpenTelemetry ou agregação em Redis em topologias distribuídas.
+- **Retenção & Particionamento JSONB:** `DataRetentionJob` remove eventos finalizados antigos por janela configurável (`DATA_RETENTION_DAYS`); para volumetria contínua elevada, recomenda-se particionamento mensal declarativo no PostgreSQL 16.
+
+---
+
+## 6. Registros de Decisão Arquitetural (ADRs)
 
 Consulte os documentos históricos e decisões detalhadas em [`docs/decisions/`](docs/decisions/) e o guia de integração em [`docs/integration_guide.md`](docs/integration_guide.md).

@@ -27,6 +27,26 @@ RSpec.describe "API Admin de Eventos & Retry", type: :request do
       expect(body["meta"]["total"]).to eq(1)
     end
 
+    it "filtra por project_id no banco evitando paginação quebrada entre projetos e tenants" do
+      other_project = Project.create!(name: "Projeto Secundário", customer: customer)
+      Event.create!(project: project, external_id: "p1_ev", event_type: "order.paid", payload: { a: 1 }, status: "SUCCESS")
+      Event.create!(project: other_project, external_id: "p2_ev", event_type: "order.paid", payload: { a: 2 }, status: "SUCCESS")
+
+      outro = Customer.create!(name: "Tenant Externo", slug: "tenant-ext-ev")
+      alien_project = Project.create!(name: "Alien", customer: outro)
+      Event.create!(project: alien_project, external_id: "p3_ev", event_type: "order.paid", payload: { a: 3 }, status: "SUCCESS")
+
+      get "/api/v1/events", params: { project_id: other_project.id }, headers: headers
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["data"].map { |e| e["external_id"] }).to eq([ "p2_ev" ])
+      expect(body["meta"]["total"]).to eq(1)
+
+      get "/api/v1/events", params: { project_id: alien_project.id }, headers: headers
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["data"]).to be_empty
+    end
+
     it "rejeita token ausente, inválido ou revogado na JwtDenylist" do
       get "/api/v1/events"
       expect(response).to have_http_status(:unauthorized)

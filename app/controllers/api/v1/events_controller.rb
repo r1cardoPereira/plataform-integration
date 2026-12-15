@@ -16,7 +16,8 @@ class Api::V1::EventsController < ActionController::API
       .where(projects: { customer_id: current_user.customer_id })
       .order(created_at: :desc)
 
-    events = events.where(status: params[:status])       if params[:status].present?
+    events = events.where(project_id: params[:project_id]) if params[:project_id].present?
+    events = events.where(status: params[:status])         if params[:status].present?
     events = events.where(event_type: params[:event_type]) if params[:event_type].present?
 
     page     = (params[:page].presence || 1).to_i.clamp(1, Float::INFINITY)
